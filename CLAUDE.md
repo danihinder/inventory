@@ -203,7 +203,10 @@ Artikel gilt als "vollständig" wenn deficit = 0.
 - Liest original XLSX aus `S.fdata` (oder `S.fdataB64`)
 - Schreibt gezählte Menge in Spalte `Gezählt`
 - Extra-Artikel (nicht in Inventurliste) werden **am Ende angehängt**
-- Ausgabename: `<Originalname>_ausgefüllt.xlsx`
+- Ausgabename: `<Originalname>_filled.xlsx`
+- Versand (`shareXLSX`): iPhone öffnet das Share-Sheet. Chrome/Edge erlauben `.xlsx` beim Teilen nicht
+  (feste Typenliste) → Datei wird heruntergeladen, Dialog mit `mailto:`-Entwurf (An, CC, Betreff);
+  anhängen muss der Techniker selbst (Build 80)
 
 ---
 

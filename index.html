@@ -396,7 +396,7 @@
       <span id="age-hint-main" onclick="openAgeModal()" style="display:none;text-align:right;font-size:14px;cursor:pointer;-webkit-tap-highlight-color:transparent;margin-bottom:2px">ℹ️</span>
       <div id="normal-finish-body"></div>
       <button class="btn btn-success" style="margin-top:4px" onclick="shareXLSX()">
-        ⬇️ Download Filled XLSX
+        📤 Send Filled XLSX
       </button>
       <div id="share-info-normal" class="hidden" style="background:var(--bg);border-radius:10px;padding:10px 12px;margin-top:8px;font-size:12px;color:var(--muted);line-height:1.8">
         <div>📧 <strong style="color:#1a202c">To:</strong> <span id="share-to"></span></div>
@@ -499,7 +499,7 @@
      AGE LEGEND MODAL
 ══════════════════════════════════════════ -->
 <div id="save-error" class="hidden" role="alert" style="position:fixed;left:0;right:0;bottom:0;z-index:9999;background:var(--red);color:#fff;padding:12px 16px;font-size:14px;font-weight:600;text-align:center">
-  ⚠️ Count could not be saved on this device. Do not close or reload the app – download the XLSX now.
+  ⚠️ Count could not be saved on this device. Do not close or reload the app – tap “Send Filled XLSX” now.
 </div>
 
 <div class="modal-bg" id="age-modal" onclick="if(event.target===this)closeAgeModal()">
@@ -522,6 +522,21 @@
 <!-- ══════════════════════════════════════════
      WAREHOUSE FILTER MODAL
 ══════════════════════════════════════════ -->
+<!-- Versand ohne Share-Sheet (Android/PC): Datei ist heruntergeladen, Mail-Entwurf per mailto -->
+<div class="modal-bg" id="mail-modal">
+  <div class="modal">
+    <div class="modal-title" style="margin-bottom:14px">Send by Email</div>
+    <ol style="padding-left:22px;line-height:1.5;font-size:15px;margin-bottom:18px">
+      <li style="margin-bottom:10px">The file was saved to <strong>Downloads</strong>:<br>
+        <strong id="mail-file" style="color:var(--blue);word-break:break-word"></strong></li>
+      <li style="margin-bottom:10px">Tap <strong>Open Email</strong> – recipients and subject are filled in.</li>
+      <li><strong style="color:var(--red)">Attach the file</strong> in the email (📎) and send it.</li>
+    </ol>
+    <a class="btn btn-primary" id="mail-open" style="display:block;text-align:center;text-decoration:none">✉️ Open Email</a>
+    <button class="btn btn-outline" style="margin-top:10px" onclick="closeMailModal()">Close</button>
+  </div>
+</div>
+
 <div class="modal-bg" id="wh-filter-modal" onclick="if(event.target===this)closeWhFilter()">
   <div class="modal">
     <div class="modal-title" style="margin-bottom:12px">Warehouse Filter</div>
@@ -644,7 +659,7 @@
 const MASTERLIST_URL  = 'data/masterlist.json';
 const SESSION_KEY     = 'inventur_v1';
 const WH_FILTER_KEY   = 'inventur_wh_filter';
-const BUILD           = 79;
+const BUILD           = 80;
 
 let whFilter = null; // null = all visible; Set<sub> = filtered
 
@@ -1462,7 +1477,7 @@ function updateUI() {
         + (S.ml?._w && !S.ml._w[S.wh] ? '  ·  ⚠️ no stock data for this warehouse' : '');
   }
 
-  const subject = S.fname ? S.fname.replace(/\.xlsx?$/i, '') : '—';
+  const subject = S.fname ? mailSubject() : '—';
   const subEl = document.getElementById('share-subject-normal');
   if (subEl) subEl.textContent = subject;
   const siEl = document.getElementById('share-info-normal');
@@ -2199,6 +2214,23 @@ async function downloadXLSX() {
   } catch (e) { alert('Error: ' + e.message); }
 }
 
+// ── MAIL-ENTWURF ──────────────────────────────────────────────────────────────
+function mailSubject() {
+  return (S.fname || 'Inventory').replace(/\.xlsx?$/i, '');
+}
+
+// Eine Web-App kann per mailto nichts anhängen → herunterladen und Schritte anzeigen.
+// Eigener Knopf statt automatischem Öffnen: Android startet Mail-Apps nur nach einem Tippen.
+function sendViaMailDraft(wb, outName) {
+  XLSX.writeFile(wb, outName);
+  const params = [MAIL_CC && `cc=${encodeURIComponent(MAIL_CC)}`, `subject=${encodeURIComponent(mailSubject())}`];
+  document.getElementById('mail-open').href = `mailto:${MAIL_TO}?${params.filter(Boolean).join('&')}`;
+  document.getElementById('mail-file').textContent = outName;
+  document.getElementById('mail-modal').classList.add('open');
+}
+
+function closeMailModal() { document.getElementById('mail-modal').classList.remove('open'); }
+
 // ── SHARE XLSX ────────────────────────────────────────────────────────────────
 async function shareXLSX() {
   _busy++;
@@ -2209,14 +2241,16 @@ async function shareXLSX() {
     const file = new File([data], outName, {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     });
-    if (navigator.share) {
+    // iPhone: Share-Sheet. Chrome/Edge (Android + PC) lassen .xlsx beim Teilen nicht zu und
+    // melden das je nach Version erst beim share()-Aufruf → dann Mail-Entwurf.
+    if (navigator.canShare?.({ files: [file] })) {
       try {
         await navigator.share({ files: [file] });
       } catch (e) {
-        if (e.name !== 'AbortError') XLSX.writeFile(wb, outName);
+        if (e.name !== 'AbortError') sendViaMailDraft(wb, outName);
       }
     } else {
-      XLSX.writeFile(wb, outName);
+      sendViaMailDraft(wb, outName);
     }
   } catch (e) {
     if (e.name !== 'AbortError') alert('Error: ' + e.message);
