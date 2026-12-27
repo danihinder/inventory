@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#1a56db">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -52,6 +52,7 @@
       --card:   #ffffff;
       --border: #e2e8f0;
       --muted:  #718096;
+      --nav-h:  calc(58px + env(safe-area-inset-bottom, 0px));
     }
 
     body {
@@ -66,7 +67,7 @@
     header {
       background: var(--blue);
       color: #fff;
-      padding: 9px 16px;
+      padding: calc(9px + env(safe-area-inset-top, 0px)) 16px 9px;
       text-align: center;
       position: sticky;
       top: 0;
@@ -75,17 +76,32 @@
     header h1 { font-size: 17px; font-weight: 700; }
 
     /* ── PAGES ── */
-    .page { display: none; padding: 14px 14px 30px; }
+    .page { display: none; padding: 14px 14px calc(24px + var(--nav-h)); }
     .page.active { display: block; }
 
-    /* ── NAV LINKS ── */
-    .page-links {
-      display: flex; gap: 32px; justify-content: center;
-      padding: 20px 0 8px;
+    /* ── NAVIGATION UNTEN ── */
+    #nav {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+      display: flex; height: var(--nav-h);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      background: #fff; border-top: 1px solid var(--border);
+      box-shadow: 0 -1px 4px rgba(0,0,0,.06);
     }
-    .page-link {
-      color: var(--blue); font-weight: 600; cursor: pointer;
-      font-size: 15px; -webkit-tap-highlight-color: transparent;
+    #nav button {
+      flex: 1; border: none; background: none; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      font: inherit; font-size: 12px; font-weight: 600; color: var(--muted);
+      -webkit-tap-highlight-color: transparent;
+    }
+    #nav button.on { color: var(--blue); }
+    #nav svg {
+      width: 24px; height: 24px; fill: none; stroke: currentColor;
+      stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+    }
+    .nav-ico { position: relative; height: 24px; }
+    .nav-dot {
+      position: absolute; top: -3px; right: -7px; width: 12px; height: 12px;
+      border-radius: 50%; background: var(--orange); border: 2px solid #fff;
     }
     .back-link {
       color: var(--blue); font-weight: 600; cursor: pointer;
@@ -267,6 +283,22 @@
       font-size: 20px; cursor: pointer;
     }
 
+    .search-field { position: relative; flex: 1; min-width: 0; }
+    .search-row .search-field input { width: 100%; padding-right: 46px; }
+    .search-row .search-clear {
+      position: absolute; right: 0; top: 0; bottom: 0; width: 46px; padding: 0;
+      background: none; color: var(--muted); font-size: 18px;
+    }
+    .tool-row {
+      display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-bottom: 8px;
+    }
+    .tool-row .fav-only { margin-right: auto; }
+    .tool-btn {
+      min-height: 40px; padding: 0 6px; border: none; background: none; cursor: pointer;
+      font: inherit; font-size: 13px; color: var(--muted);
+      -webkit-tap-highlight-color: transparent;
+    }
+
     /* result table */
     .rtable { width: 100%; border-collapse: collapse; font-size: 13px; }
     .rtable th {
@@ -276,6 +308,10 @@
     }
     .rtable td { padding: 9px 6px; border-bottom: 1px solid var(--bg); }
     .rtable tr:last-child td { border-bottom: none; }
+
+    /* Lagertabelle: alle Spalten müssen auf schmale Handys passen → Bezeichnung bricht um */
+    #lager-body th, #lager-body td { padding-left: 4px; padding-right: 4px; }
+    #lager-body td:nth-child(2) { overflow-wrap: anywhere; }
 
     /* ── QR export container ── */
     #qr-container img, #qr-container canvas { border-radius: 8px; max-width: 100%; }
@@ -350,7 +386,7 @@
 </header>
 
 <!-- ═══════════════════ PAGE: INVENTUR ═══════════════════ -->
-<div class="page active" id="page-inv">
+<div class="page" id="page-inv">
 
   <!-- LOAD CARD (shown when no file loaded) -->
   <div class="card" id="load-card">
@@ -405,6 +441,10 @@
       </div>
     </div>
 
+    <button class="btn btn-outline btn-sm" id="merge-link" onclick="openMerge()">🤝 Merge with Colleague</button>
+    <p id="merge-warn" class="hidden" style="font-size:11px;color:var(--orange);text-align:center;margin:8px 0 0"></p>
+    <div style="height:14px"></div>
+
     <!-- Gezählte Artikel + Aktionen -->
     <div id="normal-finish-section">
       <span id="age-hint-main" onclick="openAgeModal()" style="display:none;text-align:right;font-size:14px;cursor:pointer;-webkit-tap-highlight-color:transparent;margin-bottom:2px">ℹ️</span>
@@ -424,45 +464,32 @@
     </div>
 
   </div>
-
-  <!-- Links zu Suche, Merge und Lagerübersicht -->
-  <div class="page-links" style="flex-wrap:wrap;gap:14px 24px">
-    <span class="page-link" onclick="showPage('suche')">🔍 Part Search →</span>
-    <span id="merge-link" class="page-link" style="display:none" onclick="showPage('merge')">🤝 Merge →</span>
-    <span class="page-link" onclick="showPage('lager')">🏪 Warehouse Overview →</span>
-  </div>
-  <p id="merge-warn" class="hidden" style="font-size:11px;color:var(--orange);text-align:center;margin:0 0 8px"></p>
 </div>
 
 <!-- ═══════════════════ PAGE: TEILSUCHE ═══════════════════ -->
-<div class="page hidden" id="page-suche">
-  <span class="back-link" onclick="showPage('inv')">← back to inventory</span>
+<div class="page active" id="page-suche">
   <div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px">
-      <h2 style="margin-bottom:0">🔍 Part Search</h2>
-      <span onclick="openAgeModal()" style="font-size:14px;cursor:pointer;-webkit-tap-highlight-color:transparent">ℹ️</span>
+    <div class="search-row" style="margin-bottom:6px">
+      <div class="search-field">
+        <input type="text" id="srch-inp" placeholder="Number or text …" aria-label="Search parts"
+               autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
+               oninput="onSearchInput()" onkeydown="if(event.key==='Enter')this.blur()">
+        <button class="search-clear hidden" id="srch-clear" onclick="clearSearch()" aria-label="Clear">✕</button>
+      </div>
+      <button onclick="startSearchScan()" aria-label="Scan barcode">📷</button>
     </div>
-    <p style="font-size:13px;color:var(--muted);margin-bottom:12px">
-      Where is which quantity? QOH = Stock on hand · MIN = Reorder quantity
-    </p>
-    <div class="search-row">
-      <input type="text" id="srch-inp" placeholder="Number or text, e.g. valve 1070"
-             autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
-             oninput="onSearchInput()" onkeydown="if(event.key==='Enter')this.blur()" style="min-width:0">
-      <button onclick="clearSearch()" aria-label="Clear">✕</button>
-    </div>
-    <button class="btn btn-outline btn-sm" style="margin-bottom:6px" onclick="startSearchScan()">📷 Scan Barcode</button>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0 12px">
+    <div class="tool-row">
       <button class="fav-only" id="fav-only" onclick="toggleFavOnly()" aria-pressed="false">★ only</button>
-      <span onclick="openWhFilter()" style="font-size:12px;color:var(--muted);cursor:pointer">⚙ Filter warehouses</span>
+      <button class="tool-btn" onclick="openWhFilter()">⚙ Filter warehouses</button>
+      <button class="tool-btn" onclick="openAgeModal()" aria-label="Legend">ℹ️</button>
     </div>
     <div id="srch-result"></div>
   </div>
 </div>
 
 <!-- ═══════════════════ PAGE: MERGE ═══════════════════ -->
-<div class="page hidden" id="page-merge">
-  <span class="back-link" onclick="clearMergeQR(); showPage('inv')">← back to inventory</span>
+<div class="page" id="page-merge">
+  <span class="back-link" onclick="closeMerge()">← back to inventory</span>
   <div class="card">
     <h2>🤝 Merge Colleague Scans</h2>
     <p style="font-size:13px;color:var(--muted);margin-bottom:16px">
@@ -491,20 +518,15 @@
 
 
 <!-- ═══════════════════ PAGE: LAGERÜBERSICHT ═══════════════════ -->
-<div class="page hidden" id="page-lager">
-  <span class="back-link" onclick="showPage('inv')">← back to inventory</span>
+<div class="page" id="page-lager">
   <div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px">
-      <h2 style="margin-bottom:0">🏪 Warehouse Overview</h2>
-      <span onclick="openAgeModal()" style="font-size:14px;cursor:pointer;-webkit-tap-highlight-color:transparent">ℹ️</span>
-    </div>
-    <div style="margin-bottom:6px">
-      <select id="lager-select" style="width:100%;padding:10px 12px;border:2px solid var(--border);border-radius:12px;font-size:15px;background:#fff;color:#1a202c" onchange="showLager()">
-        <option value="">— Select Warehouse —</option>
-      </select>
-    </div>
-    <div style="text-align:right;margin-bottom:12px">
-      <span onclick="openWhFilter()" style="font-size:12px;color:var(--muted);cursor:pointer">⚙ Filter warehouses</span>
+    <div id="lager-back"></div>
+    <select id="lager-select" aria-label="Warehouse" style="width:100%;padding:12px;border:2px solid var(--border);border-radius:12px;font-size:16px;background:#fff;color:#1a202c" onchange="onLagerSelect()">
+      <option value="">— Select Warehouse —</option>
+    </select>
+    <div class="tool-row" style="margin-top:6px">
+      <button class="tool-btn" onclick="openWhFilter()">⚙ Filter warehouses</button>
+      <button class="tool-btn" onclick="openAgeModal()" aria-label="Legend">ℹ️</button>
     </div>
     <div id="lager-body"></div>
   </div>
@@ -514,7 +536,19 @@
 <!-- ══════════════════════════════════════════
      AGE LEGEND MODAL
 ══════════════════════════════════════════ -->
-<div id="save-error" class="hidden" role="alert" style="position:fixed;left:0;right:0;bottom:0;z-index:9999;background:var(--red);color:#fff;padding:12px 16px;font-size:14px;font-weight:600;text-align:center">
+<nav id="nav" aria-label="Main">
+  <button data-page="suche" onclick="onNavTap('suche')">
+    <span class="nav-ico"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16.2 16.2 21 21"/></svg></span>Search
+  </button>
+  <button data-page="lager" onclick="onNavTap('lager')">
+    <span class="nav-ico"><svg viewBox="0 0 24 24"><path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-9h10v9M7 16.5h10"/></svg></span>Warehouses
+  </button>
+  <button data-page="inv" onclick="onNavTap('inv')">
+    <span class="nav-ico"><svg viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 4.5V3h6v1.5M9 13l2.2 2.2L15.5 11"/></svg><span class="nav-dot hidden" id="nav-dot" role="img" aria-label="count in progress"></span></span>Inventory
+  </button>
+</nav>
+
+<div id="save-error" class="hidden" role="alert" style="position:fixed;left:0;right:0;bottom:var(--nav-h);z-index:9999;background:var(--red);color:#fff;padding:12px 16px;font-size:14px;font-weight:600;text-align:center">
   ⚠️ Count could not be saved on this device. Do not close or reload the app – tap “Send Filled XLSX” now.
 </div>
 
@@ -530,6 +564,7 @@
       <div class="age-5">⬤&ensp;&gt; 360 days</div>
       <div class="age-x">⬤&ensp;Excluded</div>
     </div>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:8px">QOH = Stock on hand · MIN = Reorder quantity</p>
     <p id="modal-stand" style="display:none;font-size:12px;color:var(--muted);margin-bottom:16px"></p>
     <button class="btn btn-outline" onclick="closeAgeModal()">Close</button>
   </div>
@@ -675,7 +710,7 @@
 const MASTERLIST_URL  = 'data/masterlist.json';
 const SESSION_KEY     = 'inventur_v1';
 const WH_FILTER_KEY   = 'inventur_wh_filter';
-const BUILD           = 82;
+const BUILD           = 83;
 
 let whFilter = null; // null = all visible; Set<sub> = filtered
 
@@ -1185,11 +1220,21 @@ function ageClass(item, wh) {
 
 // ── INIT ─────────────────────────────────────────────────────────────────────
 (async () => {
+  // Sofort dort weitermachen, wo man zuletzt war; Inhalte folgen nach dem Laden der Daten
+  await null; // erst nach dem ganzen Skript, die Ansicht braucht Variablen von weiter unten
+  let view = null;
+  try { view = JSON.parse(localStorage.getItem(VIEW_KEY)); } catch (_) {}
+  if (!document.getElementById('page-' + view?.page)) view = { page: 'suche' };
+  if (view.page === 'merge' || location.search.includes('share-incoming=1')) view.page = 'inv';
+  setView({ ...view, back: null });
+  doSearch();
+
   // Load masterlist from GitHub Pages
   try {
     const r = await fetch(MASTERLIST_URL);
     if (r.ok) S.ml = await r.json();
   } catch (e) { console.warn('masterlist not loaded:', e); }
+  _mlTried = true;
   try {
     const raw = localStorage.getItem(WH_FILTER_KEY);
     if (raw) whFilter = new Set(JSON.parse(raw));
@@ -1240,6 +1285,8 @@ function ageClass(item, wh) {
   document.getElementById('share-cc').textContent = MAIL_CC;
   document.getElementById('share-cc-row').classList.toggle('hidden', !MAIL_CC);
   updateUI();
+  if (_lagerWh && !isWhVisible(_lagerWh)) _lagerWh = '';
+  renderView();
   updateSoundButtons();
   _updateBuildLabel();
   applyMode();
@@ -1247,7 +1294,7 @@ function ageClass(item, wh) {
 
   // ── Web Share Target: eingehende XLSX-Datei verarbeiten ──────────────────
   if (location.search.includes('share-incoming=1')) {
-    history.replaceState({}, '', location.pathname);
+    history.replaceState(null, '', location.pathname);
     try {
       const shareCache = await caches.open('inventur-share');
       const resp = await shareCache.match('incoming-file');
@@ -1262,11 +1309,113 @@ function ageClass(item, wh) {
 })().finally(() => { _busy--; });
 
 // ── PAGE NAVIGATION ──────────────────────────────────────────────────────────
+// Drei Bereiche in der Leiste unten: suche, lager, inv (merge gehört zu inv).
+// Tippen in der Leiste erzeugt keinen Verlaufseintrag; tiefer gehen (Treffer → Teil, Teil → Lager,
+// Lager → Teil, Merge) schon, damit die Zurück-Taste von Android eine Ebene zurück führt.
+const VIEW_KEY = 'inventur_view';
+let _page    = 'suche';
+let _back    = null;   // Beschriftung des Zurück-Links, wenn der vorige Verlaufseintrag dazu passt
+let _lagerWh = '';
+const _scrollY = {};   // Scrollposition je Seite
+history.scrollRestoration = 'manual';
+
 function showPage(name) {
-  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-  const page = document.getElementById('page-' + name);
-  page.classList.remove('hidden');
-  page.classList.add('active');
+  if (name !== _page) _scrollY[_page] = window.scrollY;
+  if (name !== 'merge') clearMergeQR(); // offener QR-Code würde Updates blockieren
+  _page = name;
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + name));
+  const tab = name === 'merge' ? 'inv' : name;
+  document.querySelectorAll('#nav button').forEach(b => {
+    b.classList.toggle('on', b.dataset.page === tab);
+    if (b.dataset.page === tab) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+  window.scrollTo(0, _scrollY[name] || 0);
+  saveView();
+}
+
+function currentView() {
+  return { page: _page, q: document.getElementById('srch-inp').value, sel: _searchSel,
+           favOnly: _favOnly, wh: _lagerWh, back: _back, y: window.scrollY };
+}
+
+function saveView() {
+  try { localStorage.setItem(VIEW_KEY, JSON.stringify(currentView())); } catch (_) {}
+}
+
+function setView(v) {
+  document.getElementById('srch-inp').value = v.q || '';
+  _searchSel = v.sel || null;
+  _lagerWh   = v.wh || '';
+  _back      = v.back || null;
+  setFavOnly(!!v.favOnly);
+  showPage(v.page === 'merge' && !S.inv ? 'inv' : v.page);
+}
+
+function renderView() {
+  doSearch();
+  document.getElementById('lager-select').value = _lagerWh;
+  showLager();
+}
+
+// Eine Ebene tiefer: change() ändert die Ansicht, Zurück stellt die jetzige wieder her
+function openView(backLabel, change) {
+  history.replaceState(currentView(), '');
+  _back = backLabel;
+  change();
+  window.scrollTo(0, 0);
+  history.pushState(currentView(), '');
+}
+
+const MODAL_CLOSE = {
+  'scan-modal': () => stopScan(),        'qty-modal':       () => closeQtyModal(),
+  'ss-modal':   () => closeSSModal(),    'qr-modal':        () => closeQRModal(),
+  'mail-modal': () => closeMailModal(),  'wh-filter-modal': () => closeWhFilter(),
+  'age-modal':  () => closeAgeModal(),
+};
+
+window.addEventListener('popstate', (e) => {
+  const modal = document.querySelector('.modal-bg.open');
+  if (modal) { // Zurück schliesst zuerst den offenen Dialog
+    MODAL_CLOSE[modal.id]?.();
+    history.pushState(currentView(), '');
+    return;
+  }
+  if (!e.state?.page) return;
+  setView(e.state);
+  renderView();
+  window.scrollTo(0, e.state.y || 0);
+});
+
+const backLinkHtml = () => _back ? `<span class="back-link" onclick="history.back()">← ${escHtml(_back)}</span>` : '';
+
+function onNavTap(name) {
+  _back = null;
+  const again = name === _page;
+  if (again) {
+    if (name === 'suche') { // nochmals tippen = Suche von vorn
+      document.getElementById('srch-inp').value = '';
+      _searchSel = null;
+      setFavOnly(false);
+    }
+    _scrollY[name] = 0;
+  }
+  showPage(name);
+  if (name === 'suche') doSearch();
+  if (name === 'lager') showLager();
+}
+
+function openMerge() { openView('inventory', () => showPage('merge')); }
+
+function closeMerge() {
+  if (_back) history.back();
+  else showPage('inv');
+}
+
+function onLagerSelect() {
+  _lagerWh = document.getElementById('lager-select').value;
+  _back = null;
+  showLager();
 }
 
 function initLager() {
@@ -1286,6 +1435,7 @@ function initLager() {
     opt.textContent = name + ' (' + sub + ')';
     sel.appendChild(opt);
   }
+  sel.value = _lagerWh;
 }
 
 // Auswahl für spontane Inventur: nur Techniker- und Kundenlager (CHU.nnnn)
@@ -1349,10 +1499,14 @@ function showLager() {
   const sel = document.getElementById('lager-select');
   const div = document.getElementById('lager-body');
   const wh  = sel.value;
+  document.getElementById('lager-back').innerHTML = backLinkHtml();
+  saveView();
   if (!wh || !S.ml?.i) { div.innerHTML = ''; return; }
 
-  const rows = Object.entries(S.ml.i)
-    .filter(([, e]) => e.l?.[wh])
+  const parts = Object.entries(S.ml.i).filter(([, e]) => e.l?.[wh]);
+  // Die wöchentliche Inventarliste hat keine Preise → Spalte nur zeigen, wenn es welche gibt
+  const hasPrice = parts.some(([, e]) => e.l[wh].v != null);
+  const rows = parts
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([item, e]) => {
       const loc   = e.l[wh];
@@ -1360,30 +1514,34 @@ function showLager() {
       const price = loc.qoh > 0 && loc.v != null
         ? (loc.v / loc.qoh).toFixed(2)
         : '—';
-      return `<tr class="${cls} row-link" onclick="goToSearch('${item}')"><td>${item}</td><td style="font-size:12px">${e.n}</td><td style="text-align:center">${loc.qoh}</td><td style="text-align:center">${loc.min}</td><td style="text-align:right">${price}</td></tr>`;
+      return `<tr class="${cls} row-link" data-item="${escHtml(item)}" onclick="goToSearch(this.dataset.item)"><td>${escHtml(item)}</td><td style="font-size:12px">${escHtml(e.n)}</td><td style="text-align:center">${loc.qoh}</td><td style="text-align:center">${loc.min}</td>${hasPrice ? `<td style="text-align:right">${price}</td>` : ''}</tr>`;
     }).join('');
 
   div.innerHTML = rows
     ? `<table class="rtable">
-        <thead><tr><th>Number</th><th>Description</th><th style="text-align:center">QOH</th><th style="text-align:center">MIN</th><th style="text-align:right">Price/Unit</th></tr></thead>
+        <thead><tr><th>Number</th><th>Description</th><th style="text-align:center">QOH</th><th style="text-align:center">MIN</th>${hasPrice ? '<th style="text-align:right">Price</th>' : ''}</tr></thead>
         <tbody>${rows}</tbody>
       </table>`
     : '<p style="color:var(--muted);font-size:13px">No items for this warehouse.</p>';
 }
 
 function goToSearch(item) {
-  document.getElementById('srch-inp').value = item;
-  _searchSel = null;
-  setFavOnly(false);
-  showPage('suche');
-  doSearch();
+  openView('warehouse', () => {
+    document.getElementById('srch-inp').value = item;
+    _searchSel = null;
+    setFavOnly(false);
+    showPage('suche');
+    doSearch();
+  });
 }
 
 function goToLager(sub) {
-  const sel = document.getElementById('lager-select');
-  if (sel) sel.value = sub;
-  showPage('lager');
-  showLager();
+  openView('part', () => {
+    _lagerWh = sub;
+    document.getElementById('lager-select').value = sub;
+    showPage('lager');
+    showLager();
+  });
 }
 
 // ── FILE LOAD ────────────────────────────────────────────────────────────────
@@ -1465,7 +1623,7 @@ async function _loadXlsx(buf, filename, msg) {
 function showScanCard() {
   document.getElementById('load-card').classList.add('hidden');
   document.getElementById('scan-card').classList.remove('hidden');
-  document.getElementById('merge-link').style.display = '';
+  document.getElementById('nav-dot').classList.remove('hidden');
 }
 
 // ── UI UPDATE ────────────────────────────────────────────────────────────────
@@ -1698,6 +1856,8 @@ function closeQtyModal(reopen = false) {
 
 // ── PART SEARCH ──────────────────────────────────────────────────────────────
 const SEARCH_MAX = 50;    // so viele Treffer anzeigen, Rest durch Weitertippen eingrenzen
+let _listLabel   = '';    // Beschriftung für „zurück zur Trefferliste“
+let _mlTried     = false; // Laden der Masterlist abgeschlossen (auch erfolglos)
 let _searchSel   = null;  // aus der Trefferliste angetippter Artikel
 let _searchIndex = null;  // [{item, num, text}] zu _searchIndex.src
 
@@ -1737,13 +1897,13 @@ const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeA
 
 // Jedes Wort muss in Artikelnummer ODER Bezeichnung vorkommen (UND-verknüpft).
 // Beste zuerst: Nummer exakt, Nummer beginnt so, Wortanfang in der Bezeichnung, irgendwo.
-function findParts(query) {
+function findParts(query, favsOnly) {
   const toIndex = (item) => ({ item, num: item.toUpperCase(), text: String(partEntry(item).n || '').toUpperCase() });
   if (_searchIndex?.src !== S.ml.i) {
     _searchIndex = Object.keys(S.ml.i).map(toIndex);
     _searchIndex.src = S.ml.i;
   }
-  const parts = _favOnly ? Object.keys(_favs).map(toIndex) : _searchIndex;
+  const parts = favsOnly ? Object.keys(_favs).map(toIndex) : _searchIndex;
   const words = query.toUpperCase().split(/\s+/).filter(Boolean).map(w => ({
     w,
     // Etiketten/Listen führen Nummern teils mit Nullen: 0001201208 = 1201208
@@ -1825,33 +1985,41 @@ function partListHtml(hits) {
 function doSearch() {
   const q   = document.getElementById('srch-inp').value.trim();
   const div = document.getElementById('srch-result');
-  if (!_searchSel && !_favOnly && q.length < 2) {
-    div.innerHTML = q ? '<p style="color:var(--muted);font-size:13px">Type at least 2 characters.</p>' : '';
+  document.getElementById('srch-clear').classList.toggle('hidden', !q);
+  saveView();
+  if (!S.ml?.i) {
+    div.innerHTML = _mlTried
+      ? '<p style="color:var(--red)">Stock data not loaded – check internet and reload the app.</p>'
+      : '<p style="color:var(--muted);font-size:13px">Loading stock data …</p>';
     return;
   }
-  if (!S.ml?.i) {
-    div.innerHTML = '<p style="color:var(--red)">Masterlist not loaded.</p>';
+  if (!_searchSel && !_favOnly && q.length === 1) {
+    div.innerHTML = '<p style="color:var(--muted);font-size:13px">Type at least 2 characters.</p>';
     return;
   }
 
-  const hits  = findParts(q);
+  const favView = _favOnly || !q; // leeres Suchfeld = Startansicht mit den Favoriten
+  const hits    = findParts(q, favView);
+  _listLabel    = favView ? 'favorites' : `all ${hits.length} results`;
   if (!hits.length && !_searchSel) {
-    div.innerHTML = _favOnly && !Object.keys(_favs).length
-      ? '<p style="color:var(--muted)">No favorites yet. Open a part and tap the ★ to add it.</p>'
+    div.innerHTML = favView && !Object.keys(_favs).length
+      ? `<p style="color:var(--muted);font-size:14px;line-height:1.5">${_favOnly ? 'No favorites yet.' : 'Type a part number or text, or scan a barcode.'}<br>Tap the ★ on a part to keep it here as a favorite.</p>`
       : `<p style="color:var(--muted)">No ${_favOnly ? 'favorite' : 'part'} found for <strong>${escHtml(q)}</strong>.</p>`;
     return;
   }
-  const count = `<p style="color:var(--muted);font-size:13px;margin-bottom:6px">${hits.length} ${_favOnly ? 'favorite' : 'part'}${hits.length === 1 ? '' : 's'} found</p>`;
+  const count = !q && !_favOnly
+    ? '<h2 style="margin:4px 0 2px"><span class="fav-mark">★</span> Favorites</h2>'
+    : `<p style="color:var(--muted);font-size:13px;margin-bottom:6px">${hits.length} ${_favOnly ? 'favorite' : 'part'}${hits.length === 1 ? '' : 's'} found</p>`;
 
   if (_searchSel) {
-    const back = _favOnly || hits.length > 1
-      ? `<span class="back-link" onclick="selectPart(null)">← ${_favOnly ? 'favorites' : `all ${hits.length} results`}</span>` : '';
+    const back = backLinkHtml() || (favView || hits.length > 1
+      ? `<span class="back-link" onclick="selectPart(null)">← ${_listLabel}</span>` : '');
     div.innerHTML = back + partDetailHtml(_searchSel);
   } else if (hits.length === 1 && q) {
-    div.innerHTML = partDetailHtml(hits[0].item);
+    div.innerHTML = backLinkHtml() + partDetailHtml(hits[0].item);
   } else if (hits[0].exact) {
     // Vollständige Nummer: Lagerorte zeigen, weitere Treffer darunter
-    div.innerHTML = partDetailHtml(hits[0].item)
+    div.innerHTML = backLinkHtml() + partDetailHtml(hits[0].item)
       + '<h3 style="font-size:14px;margin:20px 0 6px">Other matches</h3>' + partListHtml(hits.slice(1));
   } else {
     div.innerHTML = count + partListHtml(hits);
@@ -1859,15 +2027,16 @@ function doSearch() {
 }
 
 function onSearchInput() {
+  _back      = null;
   _searchSel = null;
   doSearch();
 }
 
 function selectPart(item) {
-  _searchSel = item;
   document.activeElement?.blur(); // Tastatur schliessen
-  doSearch();
-  window.scrollTo(0, 0);
+  const change = () => { _searchSel = item; doSearch(); };
+  if (item) openView(_listLabel, change);
+  else { change(); window.scrollTo(0, 0); }
 }
 
 function clearSearch() {
@@ -1903,6 +2072,7 @@ async function startSearchScan() {
           playBeep();
           if (soundOn && navigator.vibrate) navigator.vibrate(60);
           document.getElementById('srch-inp').value = code;
+          _back      = null;
           _searchSel = null;
           setFavOnly(false);
           doSearch();
@@ -2183,9 +2353,8 @@ function closeWhFilter() {
 
   document.getElementById('wh-filter-modal').classList.remove('open');
   initLager();
-  const sel = document.getElementById('lager-select');
-  if (sel.value && !isWhVisible(sel.value)) { sel.value = ''; showLager(); }
-  doSearch();
+  if (_lagerWh && !isWhVisible(_lagerWh)) _lagerWh = '';
+  renderView();
 }
 
 function whFilterAll()  { document.querySelectorAll('#wh-filter-list input[type=checkbox]').forEach(cb => cb.checked = true); }
@@ -2422,7 +2591,7 @@ function resetSession() {
   showSaveError(false);
   document.getElementById('load-card').classList.remove('hidden');
   document.getElementById('scan-card').classList.add('hidden');
-  document.getElementById('merge-link').style.display = 'none';
+  document.getElementById('nav-dot').classList.add('hidden');
   showPage('inv');
 }
 

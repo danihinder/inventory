@@ -20,11 +20,18 @@ The app also works without installation directly in the browser.
 
 ## How to use
 
+The bar at the bottom switches between the three areas: **Search**, **Warehouses** and **Inventory**.
+The app reopens where you left off. An orange dot on **Inventory** means a count is in progress.
+
 ### 1. Start an inventory
+
+Tap **Inventory** in the bar at the bottom.
 
 **📋 Planned – you received a list from the back office**
 
-Tap **Open Back Office List** and select the Excel file.
+1. In Outlook, save the Excel attachment to the files on your phone
+2. In the app, tap **Open Back Office List** and select the saved file
+
 Keep the warehouse code in the filename, e.g. `Inventory CHU.8678 Edubook.xlsx` – the app uses it to detect the warehouse.
 
 **⚡ Spontaneous – no list needed**
@@ -51,8 +58,8 @@ To correct a quantity, change it in the **Counted Items** list. Set it to 0 to r
 
 When several people count the same warehouse, each person starts the same inventory on their own phone. Then:
 
-1. Person A: **Merge** → **Show QR Code**
-2. Person B: **Merge** → **Scan Colleague's QR Code** → scan the code on Person A's phone
+1. Person A: **Merge with Colleague** → **Show QR Code**
+2. Person B: **Merge with Colleague** → **Scan Colleague's QR Code** → scan the code on Person A's phone
 3. The quantities are added together
 
 You can keep counting and merge again later: only the difference is added, nothing is counted twice.
@@ -74,7 +81,7 @@ Tap **Send Filled XLSX**.
 
 Afterwards, tap **Start New Inventory** to begin a new count. This deletes the current count from the phone.
 
-### Part Search
+### Search
 
 Results appear while you type and narrow down with every character:
 
@@ -84,10 +91,10 @@ Results appear while you type and narrow down with every character:
 
 Tap a result to see the details, or scan a barcode.
 
-**Favorites:** Tap the ★ next to a part to save it – the star turns yellow. **★ only** shows just your favorites. They are stored only on your phone.
+**Favorites:** Tap the ★ next to a part to save it – the star turns yellow. **★ only** shows just your favorites. When the search field is empty, your favorites are listed right away. They are stored only on your phone.
 Shows which warehouses carry the part and their current stock levels.
 
-### Warehouse Overview
+### Warehouses
 
 Browse all items in any warehouse with their stock levels and age.
 

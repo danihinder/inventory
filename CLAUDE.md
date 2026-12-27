@@ -162,6 +162,19 @@ an den verschickten Inventuren erkennbar: Beim Export zeigt und kopiert die App 
 
 ---
 
+## Navigation (Build 83)
+
+Leiste unten mit drei Bereichen: `suche` (Standard), `lager`, `inv`; `merge` gehört zu `inv`. Die Teilesuche ist
+die Alltagsfunktion, die Inventur kommt nur einmal pro Jahr und Lager vor.
+- Letzte Ansicht in `localStorage` Key `inventur_view` (Seite, Suchtext, Teil, Filter, Lager), beim Start wiederhergestellt.
+- Tippen in der Leiste erzeugt **keinen** Verlaufseintrag. Eine Ebene tiefer gehen nur über `openView()` (pushState),
+  dann funktionieren Android-Zurück und der Zurück-Link (`_back`). Zurück schliesst zuerst einen offenen Dialog;
+  neue Dialoge dafür in `MODAL_CLOSE` eintragen.
+- Orange Punkt an „Inventory“ = Inventur geladen.
+- Blasse Farben nach Lagerdauer (`age-*`) sind so gewollt, nicht ändern.
+
+---
+
 ## Teilesuche (Build 81)
 
 Live-Suche bei jedem Tastendruck (`findParts`): jedes Wort muss in Nummer oder Bezeichnung vorkommen (UND).
@@ -182,7 +195,7 @@ addiert, die eigene Kennung ignoriert → mehrfaches/gegenseitiges/indirektes Me
 `S.scanned` ist immer die Summe aller Teile. Neue XLSX oder Reset → neue Kennung.
 Altes Format `GZ:`/`RAW:` (bis Build 72) wird noch gelesen; bei identischem Code mit Rückfrage (`S.merged`).
 QR-Limit: 2950 Zeichen (bis 2328 mit Fehlerkorrektur M, darüber L), ca. 590 verschiedene Artikel.
-Warnung im Hauptscreen ab 90 % (`updateMergeWarn`).
+Warnung im Bereich Inventory ab 90 % (`updateMergeWarn`).
 
 ---
 
