@@ -21,13 +21,13 @@
           if (fmt.includes('code_128')) return { mode: 'native' };
         } catch (_) {}
       }
-      const mod = await import('https://cdn.jsdelivr.net/npm/zxing-wasm@2.1.2/dist/es/reader/index.js');
+      const mod = await import('https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.9/dist/es/reader/index.js');
       // WASM vorwärmen. Default-Host fastly.jsdelivr.net ist im Canon-Netz (Umbrella) blockiert
       // → gleiche Datei von cdn.jsdelivr.net laden.
       await mod.prepareZXingModule({
         overrides: {
           locateFile: (path, prefix) => path.endsWith('.wasm')
-            ? 'https://cdn.jsdelivr.net/npm/zxing-wasm@2.1.2/dist/reader/' + path
+            ? 'https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.9/dist/reader/' + path
             : prefix + path,
         },
         fireImmediately: true,
@@ -614,7 +614,7 @@
 const MASTERLIST_URL  = 'data/masterlist.json';
 const SESSION_KEY     = 'inventur_v1';
 const WH_FILTER_KEY   = 'inventur_wh_filter';
-const BUILD           = 74;
+const BUILD           = 75;
 
 let whFilter = null; // null = all visible; Set<sub> = filtered
 
@@ -811,41 +811,56 @@ async function startScan(videoEl, formats, callback, accept, isCurrent) {
       if (active) requestAnimationFrame(tick);
     })();
   } else {
-    // zxing-wasm path with tryHarder. Video wird auf max. 1280 Kante herunterskaliert
-    // (reicht für Code128 aus und spart ~60% CPU gegenüber 1920×1080).
+    // zxing-wasm: wechselt pro Durchgang die Bildaufbereitung. Reihenfolge per Benchmark mit
+    // echten Etiketten gewählt (Build 75): der schnelle Durchgang kostet ~1/6 des Vollbilds und
+    // findet die meisten Codes, die gründlichen dazwischen fangen den Rest.
+    //   squash: sichtbarer Ausschnitt, Höhe auf 1/4 gestaucht (mittelt Druckfehler in Balken weg)
+    //   view:   sichtbarer Ausschnitt, skaliert    full: ganzes Kamerabild, skaliert
     const zFormats = formats.map(f => ZX_FMT[f]).filter(Boolean);
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    const MAX_EDGE = 1280;
-    let squash = false;
-    const opts = {
+    const base = {
       formats: zFormats,
       tryHarder: true,
-      tryRotate: true,
-      tryInvert: true,
-      tryDownscale: true,
       maxNumberOfSymbols: 4, // Etiketten können mehrere Barcodes tragen
     };
+    const thorough = { ...base, tryRotate: true,  tryInvert: true,  tryDownscale: true };
+    const quick    = { ...base, tryRotate: false, tryInvert: false, tryDownscale: false };
+    const SQUASH    = { view: true,  maxW: 1080,     squash: 4, opts: quick };
+    const VIEW      = { view: true,  maxEdge: 720,   squash: 1, opts: thorough };
+    const VIEW_FINE = { view: true,  maxEdge: 1080,  squash: 1, opts: thorough };
+    const FULL      = { view: false, maxEdge: 1280,  squash: 1, opts: thorough };
+    const passes = formats.includes('qr_code')
+      ? [FULL]
+      : [SQUASH, VIEW, SQUASH, VIEW_FINE, SQUASH, FULL];
+    let n = 0;
     (async function tick() {
       if (!active) return;
+      const t0 = performance.now();
       try {
         const vw = videoEl.videoWidth, vh = videoEl.videoHeight;
         if (vw > 0 && vh > 0) {
-          // Jedes 2. Bild: volle Breite, Höhe auf 1/4 gestaucht. Mittelt Druckfehler entlang
-          // der Balken weg → hilft bei blassen/gesprenkelten Strichcodes (nicht bei QR).
-          squash = !squash && !formats.includes('qr_code');
-          const scale = Math.min(1, MAX_EDGE / Math.max(vw, vh));
-          canvas.width  = squash ? vw : Math.round(vw * scale);
-          canvas.height = squash ? Math.round(vh / 4) : Math.round(vh * scale);
+          const p = passes[n++ % passes.length];
+          // Sichtbarer Teil bei object-fit: cover (zentriert)
+          let sw = vw, sh = vh;
+          const cw = videoEl.clientWidth, ch = videoEl.clientHeight;
+          if (p.view && cw > 0 && ch > 0) {
+            const k = Math.max(cw / vw, ch / vh);
+            sw = Math.min(vw, cw / k);
+            sh = Math.min(vh, ch / k);
+          }
+          const scale = Math.min(1, p.maxW ? p.maxW / sw : p.maxEdge / Math.max(sw, sh));
+          canvas.width  = Math.round(sw * scale);
+          canvas.height = Math.round(sh * scale / p.squash);
           ctx.imageSmoothingQuality = 'high';
-          ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+          ctx.drawImage(videoEl, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, canvas.width, canvas.height);
           const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const results = await eng.readBarcodes(img, opts);
+          const results = await eng.readBarcodes(img, p.opts);
           if (active && results.some(r => hit(r.text))) return;
         }
       } catch (_) {}
-      // ~13 Hz drosseln — tryHarder ist CPU-intensiv, Akku schonen
-      if (active) setTimeout(tick, 75);
+      // Pause proportional zur Rechenzeit: schnelle Phones scannen öfter, langsame bleiben bedienbar
+      if (active) setTimeout(tick, Math.min(75, Math.max(15, (performance.now() - t0) / 2)));
     })();
   }
 

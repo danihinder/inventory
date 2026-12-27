@@ -76,7 +76,7 @@ SW-Strategie: **Network-first** (immer aktuellste Daten, Fallback Cache).
 
 ## CDN-Abhängigkeiten (fest versioniert)
 
-- **zxing-wasm** `@2.1.2` – Barcode-Decoder (C++-ZXing als WebAssembly).
+- **zxing-wasm** `@3.1.9` – Barcode-Decoder (C++-ZXing als WebAssembly).
   **Nur auf iOS geladen**, weil iOS Safari keinen nativen `BarcodeDetector` hat.
   Auf Android läuft der native `BarcodeDetector` (ML-Kit) — der ist bereits gut getuned
   und kennt keine `tryHarder`-Option. Die Zweigentscheidung steckt im `<script type="module">`
@@ -89,11 +89,12 @@ Alle werden vom SW gecacht (best-effort). Transitive Deps des zxing-wasm
 **erste iOS-Nutzung braucht Online-Verbindung**.
 
 ### Scanner-Engine-Details
-- Auf iOS: eigener Tick-Loop (~13 Hz) zeichnet jedes Tick das Video-Frame auf ein
-  Canvas (max. 1280-px-Kante) und ruft `readBarcodes(imgData, {tryHarder, tryRotate,
-  tryInvert, tryDownscale, maxNumberOfSymbols: 4})`. `tryHarder` ist CPU-intensiv,
-  deshalb gedrosselt.
-  Jedes zweite Bild wird vertikal auf 1/4 gestaucht (Build 74), das mittelt Druckfehler in den Balken weg.
+- Auf iOS: eigener Tick-Loop, der pro Durchgang die Bildaufbereitung wechselt (`passes`, Build 75):
+  meist nur der **sichtbare** Sucher-Ausschnitt, vertikal auf 1/4 gestaucht (schnell, mittelt Druckfehler
+  weg), dazwischen Ausschnitt in 720/1080 px und das ganze Bild (1280 px) mit
+  `{tryHarder, tryRotate, tryInvert, tryDownscale}`. Pause = halbe Rechenzeit (15–75 ms).
+  Per Benchmark mit 120 simulierten Kamerabildern echter Etiketten gewählt; ZBar, Quagga2 und
+  zxing-js waren dort langsamer und lasen weniger.
 - False-Positives aus `tryHarder` (z.B. 2-Zeichen-Geistermatches aus Kantenrauschen)
   werden vom `isInventoryCode`-Filter in der Scan-Loop abgefangen — Loop läuft weiter
   statt sich zu beenden (Regression-Schutz, Build 63).
