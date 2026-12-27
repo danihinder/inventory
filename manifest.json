@@ -1,7 +1,7 @@
 {
   "name": "Inventory Scanner",
   "short_name": "Inventory",
-  "description": "Barcode scanner for warehouse inventory – Canon CH",
+  "description": "Barcode scanner for warehouse inventory",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#f0f4f8",
