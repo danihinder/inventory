@@ -98,6 +98,10 @@ Alle werden vom SW gecacht (best-effort). Transitive Deps des zxing-wasm
 - False-Positives aus `tryHarder` (z.B. 2-Zeichen-Geistermatches aus Kantenrauschen)
   werden vom `isInventoryCode`-Filter in der Scan-Loop abgefangen — Loop läuft weiter
   statt sich zu beenden (Regression-Schutz, Build 63).
+- **Kamera warmhalten (Build 76):** Nach einem Treffer bleibt der Stream während der Mengeneingabe offen
+  (`parkStream`/`takeParked`), der nächste Scan startet ohne `getUserMedia`. Freigabe bei Abbrechen,
+  App im Hintergrund oder nach 60 s. Das eben hinzugefügte Etikett wird ignoriert, bis es 1,5 s nicht
+  mehr im Bild war (`acceptMainCode`).
 - Torch + Zoom: via `track.getCapabilities()` und `applyConstraints({advanced: […]})`.
   Capability-gated (Buttons sichtbar nur wenn die Kamera es meldet). Auf iOS Safari
   ist Torch wankelig — fehlgeschlagene Toggles erscheinen in der Debug-Zeile.

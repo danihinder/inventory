@@ -614,7 +614,7 @@
 const MASTERLIST_URL  = 'data/masterlist.json';
 const SESSION_KEY     = 'inventur_v1';
 const WH_FILTER_KEY   = 'inventur_wh_filter';
-const BUILD           = 75;
+const BUILD           = 76;
 
 let whFilter = null; // null = all visible; Set<sub> = filtered
 
@@ -683,6 +683,40 @@ const ZX_FMT = { 'code_128': 'Code128', 'code_39': 'Code39', 'qr_code': 'QRCode'
 // Teile-Etiketten: meist Code 128, ältere/orange Etiketten Code 39
 const PART_FORMATS = ['code_128', 'code_39'];
 
+// ── Kamera warmhalten ─────────────────────────────────────────────────────────
+// Nach einem Treffer bleibt der Stream während der Mengeneingabe offen („geparkt“), damit der
+// nächste Scan ohne Kamerastart beginnt. Freigabe: Abbrechen, App im Hintergrund, nach 60 s.
+const PARK_MS = 60000;
+let _parked = null; // {stream, camIdx, timer}
+
+function releaseParked() {
+  if (!_parked) return;
+  clearTimeout(_parked.timer);
+  _parked.stream.getTracks().forEach(t => t.stop());
+  _parked = null;
+}
+
+function parkStream(stream) {
+  releaseParked();
+  if (document.hidden) { stream.getTracks().forEach(t => t.stop()); return; }
+  _parked = { stream, camIdx: _camIdx, timer: setTimeout(releaseParked, PARK_MS) };
+}
+
+function takeParked() {
+  if (!_parked) return null;
+  const { stream, camIdx } = _parked;
+  if (camIdx !== _camIdx || stream.getVideoTracks()[0]?.readyState !== 'live') {
+    releaseParked();
+    return null;
+  }
+  clearTimeout(_parked.timer);
+  _parked = null;
+  return stream;
+}
+
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseParked(); });
+window.addEventListener('pagehide', releaseParked);
+
 // Start a scan loop on a video element.
 // Two engines, gleiche Signatur:
 //   native (Android/Chrome) → BarcodeDetector.detect(video)
@@ -699,7 +733,9 @@ async function startScan(videoEl, formats, callback, accept, isCurrent) {
   // Schritt 1: Kamera-Liste ermitteln. enumerateDevices() liefert erst nach erteilter
   // Permission Labels — daher beim ersten Aufruf dieser Session kurz einen Stream
   // öffnen, enumerieren, und dann sofort schliessen. Danach cachen wir _backCams.
-  if (!_backCams.length) {
+  let stream = takeParked();
+  const reused = !!stream;
+  if (!reused && !_backCams.length) {
     let permStream = null;
     try {
       permStream = await navigator.mediaDevices.getUserMedia({
@@ -715,25 +751,26 @@ async function startScan(videoEl, formats, callback, accept, isCurrent) {
     }
   }
 
-  if (!isCurrent()) return null;
+  if (!reused && !isCurrent()) return null;
 
   // Index absichern (falls localStorage-Wert aus einer Session mit anderem Phone stammt)
   if (_camIdx >= _backCams.length) _camIdx = 0;
 
   // Schritt 2: Den richtigen Stream öffnen — bevorzugt per deviceId (Chrome's
   // facingMode-Heuristik wählt sonst oft die falsche Linse bei 1920×1080).
-  const preferredId = _backCams[_camIdx]?.deviceId;
-  let stream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: preferredId
-        ? { ...baseVideo, deviceId: { exact: preferredId } }
-        : { ...baseVideo, facingMode: { ideal: 'environment' } }
-    });
-  } catch (e) {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { ...baseVideo, facingMode: { ideal: 'environment' } }
-    });
+  if (!reused) {
+    const preferredId = _backCams[_camIdx]?.deviceId;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: preferredId
+          ? { ...baseVideo, deviceId: { exact: preferredId } }
+          : { ...baseVideo, facingMode: { ideal: 'environment' } }
+      });
+    } catch (e) {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { ...baseVideo, facingMode: { ideal: 'environment' } }
+      });
+    }
   }
 
   // Nur den eigenen Stream lösen: das Video kann schon einem neueren Scan gehören
@@ -754,7 +791,7 @@ async function startScan(videoEl, formats, callback, accept, isCurrent) {
     // Linse mit min. Fokusdistanz ~10 cm → Barcodes nah unscharf. focusDistance.min
     // erzwingt Nah-Fokus (bzw. triggert die Macro-Linse auf manchen Phones).
     if (caps.focusDistance) adv.push({ focusDistance: caps.focusDistance.min });
-    if (adv.length) {
+    if (adv.length && !reused) { // geparkter Stream ist schon eingestellt
       try {
         await track.applyConstraints({ advanced: adv });
         focusResult = `applied ${JSON.stringify(adv)}`;
@@ -866,9 +903,12 @@ async function startScan(videoEl, formats, callback, accept, isCurrent) {
 
   return {
     track,
-    stop() {
+    // keep = true: Kamera für den nächsten Scan offen lassen
+    stop(keep = false) {
       active = false;
-      release();
+      if (!keep) { release(); return; }
+      if (videoEl.srcObject === stream) videoEl.srcObject = null;
+      parkStream(stream);
     }
   };
 }
@@ -892,7 +932,7 @@ function setupTrackControls(track, key) {
   if (torchBtn) {
     if (caps.torch) {
       torchBtn.hidden = false;
-      torchBtn.classList.remove('on');
+      torchBtn.classList.toggle('on', !!track._torchOn); // bleibt beim Warmhalten an
     } else {
       torchBtn.hidden = true;
     }
@@ -952,6 +992,7 @@ async function toggleTorch(key) {
     if (!caps.torch) throw new Error('caps.torch = ' + caps.torch);
     await track.applyConstraints({ advanced: [{ torch: on }] });
     btn.classList.toggle('on', on);
+    track._torchOn = on;
     _dbgLog.unshift(`<span style="color:#0cf">torch → ${on ? 'on' : 'off'} ✓</span>`);
   } catch (e) {
     _dbgLog.unshift(`<span style="color:#f80">torch FAIL: ${e.name || ''} ${e.message || e}</span>`);
@@ -979,6 +1020,25 @@ let lastCode = null, lastCodeTime = 0;
 
 // Scanner auto-reopen after qty confirm
 let scannerAutoReopen = false;
+
+// Gerade hinzugefügter Artikel: liegt sein Etikett nach „Add“ noch im Bild, wird es ignoriert,
+// bis es REPEAT_MS lang nicht mehr zu sehen war. Danach ist derselbe Artikel wieder scanbar.
+const REPEAT_MS = 1500;
+let _justAdded = null; // {code, seen}
+
+function acceptMainCode(raw) {
+  if (!isInventoryCode(raw)) return false;
+  if (_justAdded && normItem(raw) === _justAdded.code) {
+    const now = Date.now();
+    if (!scan1D || now - _justAdded.seen < REPEAT_MS) {
+      _justAdded.seen = now;
+      document.getElementById('scan-hint').textContent =
+        `✓ ${_justAdded.code} already added – move it away to scan it again`;
+      return false;
+    }
+  }
+  return true;
+}
 
 // Debug log for raw scan results (shown in scan modal)
 const _dbgLog = [];
@@ -1386,7 +1446,9 @@ async function toggleScan() {
   }
 
   const hintEl = document.getElementById('scan-hint');
-  hintEl.textContent = 'Hold barcode in the center of the frame …';
+  hintEl.textContent = _justAdded
+    ? `✓ ${_justAdded.code} added – scan next item …`
+    : 'Hold barcode in the center of the frame …';
   _dbgLog.length = 0;
   const dbgEl = document.getElementById('scan-debug');
   if (dbgEl) dbgEl.innerHTML = '';
@@ -1401,7 +1463,7 @@ async function toggleScan() {
         document.getElementById('video-main'),
         PART_FORMATS,
         (code) => handleCode(code),
-        isInventoryCode,
+        acceptMainCode,
         isCurrent
       );
     } catch (e) {
@@ -1409,6 +1471,7 @@ async function toggleScan() {
       throw e;
     }
     if (!handle) return;
+    if (_justAdded) _justAdded.seen = Date.now();
     scan1D = handle;
     setupTrackControls(scan1D.track, 'main');
   };
@@ -1422,9 +1485,10 @@ async function toggleScan() {
   }
 }
 
-function stopScan() {
+function stopScan(keepCamera = false) {
   _scanGen.main++;
-  if (scan1D) { scan1D.stop(); scan1D = null; }
+  _justAdded = null;
+  if (scan1D) { scan1D.stop(keepCamera); scan1D = null; }
   hideTrackControls('main');
   document.getElementById('scan-modal').classList.remove('open');
   document.getElementById('btn-cam').textContent = '📷 Start Scanning';
@@ -1443,7 +1507,7 @@ function handleCode(code) {
 
   // Scanner schliessen, danach automatisch wieder öffnen
   scannerAutoReopen = true;
-  stopScan();
+  stopScan(true);
 
   const invItem = S.inv?.find(i => i.item === code);
   const name = invItem?.bez || S.ml?.i?.[code]?.n || '';
@@ -1508,11 +1572,13 @@ function confirmQty() {
   updateUI();
   const reopen = scannerAutoReopen;
   scannerAutoReopen = false;
-  closeQtyModal();
+  if (reopen) _justAdded = { code: pendingCode, seen: Date.now() };
+  closeQtyModal(reopen);
   if (reopen) toggleScan();   // Scanner automatisch wieder öffnen
 }
 
-function closeQtyModal() {
+function closeQtyModal(reopen = false) {
+  if (!reopen) releaseParked();
   scannerAutoReopen = false;  // bei Abbrechen: kein Auto-Reopen
   document.getElementById('qty-modal').classList.remove('open');
   pendingCode = null;
