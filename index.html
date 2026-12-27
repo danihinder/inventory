@@ -309,6 +309,20 @@
     }
     .scan-repeat small { display: block; font-size: 15px; font-weight: 600; }
 
+    /* ── FAVORITEN ── */
+    .fav-star {
+      flex-shrink: 0; width: 48px; height: 48px; margin: -8px -8px 0 0;
+      background: none; border: none; cursor: pointer;
+      font-size: 32px; line-height: 1; color: #cbd5e0;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .fav-star.on, .fav-mark { color: #f5b301; }
+    .fav-only {
+      padding: 8px 14px; border: 2px solid var(--border); border-radius: 10px;
+      background: #fff; color: var(--muted); font-size: 14px; font-weight: 700; cursor: pointer;
+    }
+    .fav-only.on { background: #ffd84a; border-color: #f5b301; color: #1a202c; }
+
     .btn:disabled { opacity: .45; cursor: default; }
 
     /* ── NORMAL / EXPERT MODE LAYOUT ── */
@@ -438,7 +452,8 @@
       <button onclick="clearSearch()" aria-label="Clear">✕</button>
     </div>
     <button class="btn btn-outline btn-sm" style="margin-bottom:6px" onclick="startSearchScan()">📷 Scan Barcode</button>
-    <div style="text-align:right;margin-bottom:12px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0 12px">
+      <button class="fav-only" id="fav-only" onclick="toggleFavOnly()" aria-pressed="false">★ only</button>
       <span onclick="openWhFilter()" style="font-size:12px;color:var(--muted);cursor:pointer">⚙ Filter warehouses</span>
     </div>
     <div id="srch-result"></div>
@@ -660,7 +675,7 @@
 const MASTERLIST_URL  = 'data/masterlist.json';
 const SESSION_KEY     = 'inventur_v1';
 const WH_FILTER_KEY   = 'inventur_wh_filter';
-const BUILD           = 81;
+const BUILD           = 82;
 
 let whFilter = null; // null = all visible; Set<sub> = filtered
 
@@ -1359,6 +1374,7 @@ function showLager() {
 function goToSearch(item) {
   document.getElementById('srch-inp').value = item;
   _searchSel = null;
+  setFavOnly(false);
   showPage('suche');
   doSearch();
 }
@@ -1685,22 +1701,56 @@ const SEARCH_MAX = 50;    // so viele Treffer anzeigen, Rest durch Weitertippen 
 let _searchSel   = null;  // aus der Trefferliste angetippter Artikel
 let _searchIndex = null;  // [{item, num, text}] zu _searchIndex.src
 
+// Favoriten: {itemNr: bezeichnung}, nur auf diesem Gerät. Die Bezeichnung wird mitgespeichert, weil
+// Artikel ohne Bestand zeitweise ganz aus der Masterlist verschwinden.
+const FAV_KEY = 'inventur_favs';
+let _favs = {};
+try { _favs = JSON.parse(localStorage.getItem(FAV_KEY)) || {}; } catch (_) {}
+let _favOnly = false;
+
+const isFav     = (item) => Object.hasOwn(_favs, item);
+const partEntry = (item) => S.ml.i[item] || { n: _favs[item] || '', l: {} };
+
+function toggleFav(item) {
+  if (isFav(item)) delete _favs[item];
+  else _favs[item] = partEntry(item).n;
+  try {
+    localStorage.setItem(FAV_KEY, JSON.stringify(_favs));
+  } catch (e) { alert('Favorite could not be saved: ' + e.message); }
+  _searchSel = item; // auf der Teileseite bleiben, auch wenn es kein Treffer mehr ist
+  doSearch();
+}
+
+function setFavOnly(on) {
+  _favOnly = on;
+  const btn = document.getElementById('fav-only');
+  btn.classList.toggle('on', on);
+  btn.setAttribute('aria-pressed', on);
+}
+
+function toggleFavOnly() {
+  setFavOnly(!_favOnly);
+  onSearchInput();
+}
+
 const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
 // Jedes Wort muss in Artikelnummer ODER Bezeichnung vorkommen (UND-verknüpft).
 // Beste zuerst: Nummer exakt, Nummer beginnt so, Wortanfang in der Bezeichnung, irgendwo.
 function findParts(query) {
+  const toIndex = (item) => ({ item, num: item.toUpperCase(), text: String(partEntry(item).n || '').toUpperCase() });
   if (_searchIndex?.src !== S.ml.i) {
-    _searchIndex = Object.entries(S.ml.i).map(([item, e]) => ({ item, num: item.toUpperCase(), text: String(e.n || '').toUpperCase() }));
+    _searchIndex = Object.keys(S.ml.i).map(toIndex);
     _searchIndex.src = S.ml.i;
   }
+  const parts = _favOnly ? Object.keys(_favs).map(toIndex) : _searchIndex;
   const words = query.toUpperCase().split(/\s+/).filter(Boolean).map(w => ({
     w,
     // Etiketten/Listen führen Nummern teils mit Nullen: 0001201208 = 1201208
     bare: /^00\d{2,}$/.test(w) ? normItem(w) : null,
   }));
   const hits = [];
-  for (const p of _searchIndex) {
+  for (const p of parts) {
     let score = 0;
     const all = words.every(({ w, bare }) => {
       const n = bare && p.num.startsWith(bare) ? 0 : p.num.indexOf(w);
@@ -1717,7 +1767,7 @@ function findParts(query) {
 }
 
 function partDetailHtml(item) {
-  const entry = S.ml.i[item];
+  const entry = partEntry(item);
   const wmap  = S.ml._w || {};
   const rows  = Object.entries(entry.l || {})
     .filter(([sub]) => isWhVisible(sub))
@@ -1733,11 +1783,16 @@ function partDetailHtml(item) {
       </tr>`;
     }).join('');
   return `
-    <div style="margin-bottom:12px">
-      <strong style="font-size:16px">${escHtml(item)}</strong><br>
-      <span style="color:var(--muted);font-size:13px">${escHtml(entry.n)}</span>
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px">
+      <div>
+        <strong style="font-size:16px">${escHtml(item)}</strong><br>
+        <span style="color:var(--muted);font-size:13px">${escHtml(entry.n)}</span>
+      </div>
+      <button class="fav-star ${isFav(item) ? 'on' : ''}" data-item="${escHtml(item)}" onclick="toggleFav(this.dataset.item)"
+              aria-label="Favorite" aria-pressed="${isFav(item)}">★</button>
     </div>
-    <table class="rtable">
+    ${S.ml.i[item] ? '' : '<p style="color:var(--muted);font-size:13px">Not in the current stock data.</p>'}
+    <table class="rtable" ${S.ml.i[item] ? '' : 'hidden'}>
       <thead><tr>
         <th>INV_LOC</th><th>Name</th>
         <th style="text-align:center">QOH</th>
@@ -1749,10 +1804,10 @@ function partDetailHtml(item) {
 
 function partListHtml(hits) {
   const rows = hits.slice(0, SEARCH_MAX).map(({ item }) => {
-    const e   = S.ml.i[item];
+    const e   = partEntry(item);
     const qoh = Object.entries(e.l || {}).reduce((s, [sub, loc]) => s + (isWhVisible(sub) ? loc.qoh : 0), 0);
     return `<tr class="row-link" data-item="${escHtml(item)}" onclick="selectPart(this.dataset.item)">
-      <td><strong>${escHtml(item)}</strong></td>
+      <td style="white-space:nowrap"><strong>${escHtml(item)}</strong>${isFav(item) ? ' <span class="fav-mark">★</span>' : ''}</td>
       <td style="font-size:12px">${escHtml(e.n)}</td>
       <td style="text-align:center;font-weight:700">${qoh}</td>
     </tr>`;
@@ -1770,7 +1825,7 @@ function partListHtml(hits) {
 function doSearch() {
   const q   = document.getElementById('srch-inp').value.trim();
   const div = document.getElementById('srch-result');
-  if (q.length < 2) {
+  if (!_searchSel && !_favOnly && q.length < 2) {
     div.innerHTML = q ? '<p style="color:var(--muted);font-size:13px">Type at least 2 characters.</p>' : '';
     return;
   }
@@ -1780,17 +1835,19 @@ function doSearch() {
   }
 
   const hits  = findParts(q);
-  if (!hits.length) {
-    div.innerHTML = `<p style="color:var(--muted)">No part found for <strong>${escHtml(q)}</strong>.</p>`;
+  if (!hits.length && !_searchSel) {
+    div.innerHTML = _favOnly && !Object.keys(_favs).length
+      ? '<p style="color:var(--muted)">No favorites yet. Open a part and tap the ★ to add it.</p>'
+      : `<p style="color:var(--muted)">No ${_favOnly ? 'favorite' : 'part'} found for <strong>${escHtml(q)}</strong>.</p>`;
     return;
   }
-  const count = `<p style="color:var(--muted);font-size:13px;margin-bottom:6px">${hits.length} parts found</p>`;
+  const count = `<p style="color:var(--muted);font-size:13px;margin-bottom:6px">${hits.length} ${_favOnly ? 'favorite' : 'part'}${hits.length === 1 ? '' : 's'} found</p>`;
 
-  if (_searchSel && S.ml.i[_searchSel]) {
-    const back = hits.length > 1
-      ? `<span class="back-link" onclick="selectPart(null)">← all ${hits.length} results</span>` : '';
+  if (_searchSel) {
+    const back = _favOnly || hits.length > 1
+      ? `<span class="back-link" onclick="selectPart(null)">← ${_favOnly ? 'favorites' : `all ${hits.length} results`}</span>` : '';
     div.innerHTML = back + partDetailHtml(_searchSel);
-  } else if (hits.length === 1) {
+  } else if (hits.length === 1 && q) {
     div.innerHTML = partDetailHtml(hits[0].item);
   } else if (hits[0].exact) {
     // Vollständige Nummer: Lagerorte zeigen, weitere Treffer darunter
@@ -1847,6 +1904,7 @@ async function startSearchScan() {
           if (soundOn && navigator.vibrate) navigator.vibrate(60);
           document.getElementById('srch-inp').value = code;
           _searchSel = null;
+          setFavOnly(false);
           doSearch();
         },
         isInventoryCode,
@@ -2127,8 +2185,7 @@ function closeWhFilter() {
   initLager();
   const sel = document.getElementById('lager-select');
   if (sel.value && !isWhVisible(sel.value)) { sel.value = ''; showLager(); }
-  const q = document.getElementById('srch-inp').value.trim();
-  if (q) doSearch();
+  doSearch();
 }
 
 function whFilterAll()  { document.querySelectorAll('#wh-filter-list input[type=checkbox]').forEach(cb => cb.checked = true); }

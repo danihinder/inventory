@@ -83,6 +83,8 @@ Results appear while you type and narrow down with every character:
 - **Combined:** all words must match, e.g. `valve 1070`
 
 Tap a result to see the details, or scan a barcode.
+
+**Favorites:** Tap the ★ next to a part to save it – the star turns yellow. **★ only** shows just your favorites. They are stored only on your phone.
 Shows which warehouses carry the part and their current stock levels.
 
 ### Warehouse Overview

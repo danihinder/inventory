@@ -168,6 +168,7 @@ Live-Suche bei jedem Tastendruck (`findParts`): jedes Wort muss in Nummer oder B
 Sortierung: Nummer exakt, Nummernanfang, Wortanfang, irgendwo. Maximal 50 Treffer werden angezeigt. Bei
 einem einzigen Treffer oder vollständiger Nummer erscheinen direkt die Lagerorte. Bezeichnungen enthalten
 Zeichen wie `<R>` → immer mit `escHtml` ausgeben.
+Favoriten (Build 82): `localStorage` Key `inventur_favs` = `{itemNr: bezeichnung}`, Filter „★ only“ (`_favOnly`).
 
 ---
 
