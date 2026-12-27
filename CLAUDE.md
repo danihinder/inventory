@@ -154,6 +154,14 @@ Expert-only Elemente:
 
 ---
 
+## Kein Nutzungs-Tracking (seit Build 78)
+
+Die App sendet **keine Nutzungsdaten** (das frühere Google-Tracking ist entfernt). Wer die App nutzt, ist
+an den verschickten Inventuren erkennbar: Beim Export zeigt und kopiert die App Empfänger und CC
+(`MAIL_TO`, `MAIL_CC` in `index.html`), App-Exporte enden auf `_filled.xlsx`.
+
+---
+
 ## Merge-Funktion (QR-Code)
 
 Person A zeigt QR-Code (`showExportQR`), Person B scannt ihn (`startQRImport`).

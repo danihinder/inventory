@@ -390,7 +390,8 @@
         ⬇️ Download Filled XLSX
       </button>
       <div id="share-info-normal" class="hidden" style="background:var(--bg);border-radius:10px;padding:10px 12px;margin-top:8px;font-size:12px;color:var(--muted);line-height:1.8">
-        <div>📧 <strong style="color:#1a202c">To:</strong> servicematerialscontrolling@canon.ch</div>
+        <div>📧 <strong style="color:#1a202c">To:</strong> <span id="share-to"></span></div>
+        <div id="share-cc-row" class="hidden">👥 <strong style="color:#1a202c">CC:</strong> <span id="share-cc"></span></div>
         <div>📋 <strong style="color:#1a202c">Subject:</strong> <span id="share-subject-normal">—</span></div>
       </div>
       <hr class="divider">
@@ -633,36 +634,17 @@
 const MASTERLIST_URL  = 'data/masterlist.json';
 const SESSION_KEY     = 'inventur_v1';
 const WH_FILTER_KEY   = 'inventur_wh_filter';
-const BUILD           = 77;
+const BUILD           = 78;
 
 let whFilter = null; // null = all visible; Set<sub> = filtered
 
 // > 0 während Start, Datei-Laden oder Teilen → kein automatischer Update-Reload
 let _busy = 1; // Start zählt als busy, wird am Ende von INIT freigegeben
 
-// ── ANALYTICS ────────────────────────────────────────────────────────────────
-// Set this to your Google Apps Script Web App URL to enable tracking.
-// Leave empty to disable analytics.
-const ANALYTICS_URL = 'https://script.google.com/macros/s/AKfycbzEEXG3AxdzTtIDh2c2Q5CAqFJiMUN_SvOGDCtLLoaZkbUthVUlJA23rq73oI8tPz5H/exec';
-
-function _getUUID() {
-  const urlU = new URLSearchParams(location.search).get('u');
-  if (urlU) localStorage.setItem('inventur_uuid', urlU);
-  let id = localStorage.getItem('inventur_uuid');
-  if (!id) {
-    id = crypto.randomUUID?.() || (Math.random().toString(36).slice(2) + Date.now().toString(36));
-    localStorage.setItem('inventur_uuid', id);
-  }
-  return id;
-}
-
-function track(event, extra = {}) {
-  if (!ANALYTICS_URL) return;
-  try {
-    const p = new URLSearchParams({ uuid: _getUUID(), event, build: BUILD, ...extra });
-    fetch(ANALYTICS_URL + '?' + p, { mode: 'no-cors' }).catch(() => {});
-  } catch (_) {}
-}
+// ── E-MAIL ───────────────────────────────────────────────────────────────────
+// Empfänger der ausgefüllten Liste. CC leer = keine CC-Zeile.
+const MAIL_TO = 'servicematerialscontrolling@canon.ch';
+const MAIL_CC = 'daniel.hinder@canon.ch';
 
 // ── STATE ────────────────────────────────────────────────────────────────────
 const S = {
@@ -1091,7 +1073,6 @@ function onBuildTap() {
       localStorage.removeItem('inventur_expert');
       _updateBuildLabel();
       applyMode();
-      track('expert_off');
     } else {
       const pin = prompt('PIN:');
       if (pin) {
@@ -1106,13 +1087,11 @@ function onBuildTap() {
         };
         crypto.subtle.digest('SHA-256', new TextEncoder().encode(pin)).then(buf => {
           const hex = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
-          const id = _expertHashes[hex];
-          if (id) {
+          if (_expertHashes[hex]) {
             expertMode = true;
             localStorage.setItem('inventur_expert', '1');
             _updateBuildLabel();
             applyMode();
-            track('expert_on', {v: id});
           }
         });
       }
@@ -1202,14 +1181,14 @@ function ageClass(item, wh) {
     }
   } catch (e) { console.warn('session restore failed:', e); }
 
+  document.getElementById('share-to').textContent = MAIL_TO;
+  document.getElementById('share-cc').textContent = MAIL_CC;
+  document.getElementById('share-cc-row').classList.toggle('hidden', !MAIL_CC);
   updateUI();
   updateSoundButtons();
   _updateBuildLabel();
   applyMode();
-  const ua = navigator.userAgent;
-  const os = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : 'other';
-  const br = /CriOS/.test(ua) ? 'Chrome/iOS' : /FxiOS/.test(ua) ? 'Firefox/iOS' : /EdgA|EdgiOS/.test(ua) ? 'Edge' : /Chrome/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : /Firefox/.test(ua) ? 'Firefox' : 'other';
-  track('app_open', { os, br });
+  localStorage.removeItem('inventur_uuid'); // Rest des früheren Trackings (bis Build 77)
 
   // ── Web Share Target: eingehende XLSX-Datei verarbeiten ──────────────────
   if (location.search.includes('share-incoming=1')) {
@@ -1233,7 +1212,6 @@ function showPage(name) {
   const page = document.getElementById('page-' + name);
   page.classList.remove('hidden');
   page.classList.add('active');
-  if (name === 'lager') track('lager_viewed');
 }
 
 function initLager() {
@@ -1308,7 +1286,6 @@ function showLager() {
   const div = document.getElementById('lager-body');
   const wh  = sel.value;
   if (!wh || !S.ml?.i) { div.innerHTML = ''; return; }
-  track('lager_wh', { wh });
 
   const rows = Object.entries(S.ml.i)
     .filter(([, e]) => e.l?.[wh])
@@ -1413,7 +1390,6 @@ async function _loadXlsx(buf, filename, msg) {
     showScanCard();
     updateUI();
     if (msg) msg.textContent = '';
-    track('inv_loaded', { wh: S.wh || '', v: S.inv?.length || 0 });
 
   } catch (e) {
     if (msg) msg.textContent = 'Error: ' + e.message;
@@ -1669,7 +1645,6 @@ function doSearch() {
     div.innerHTML = `<p style="color:var(--muted)">No entry found for <strong>${q}</strong>.</p>`;
     return;
   }
-  track('search_used');
 
   const wmap = S.ml._w || {};
   const rows = Object.entries(entry.l || {})
@@ -1930,7 +1905,6 @@ async function mergeQRPayload(text) {
       const changed = mergeParts(imported);
       saveSession();
       updateUI();
-      track('merge_done', { v: changed });
       alert(changed ? `${changed} items updated from colleague!` : 'Already up to date – nothing added.');
       return;
     }
@@ -1952,7 +1926,6 @@ async function mergeQRPayload(text) {
     if (!S.merged.includes(fp)) S.merged.push(fp);
     saveSession();
     updateUI();
-    track('merge_done', { v: n });
     alert(`${n} items added from colleague!`);
   } catch (e) {
     alert('QR error: ' + e.message);
@@ -2189,15 +2162,13 @@ async function downloadXLSX() {
   try {
     const { wb, outName } = await _buildFilledXlsx();
     XLSX.writeFile(wb, outName);
-    track('inv_exported', { wh: S.wh || '', v: Object.keys(S.scanned).length });
   } catch (e) { alert('Error: ' + e.message); }
 }
 
 // ── SHARE XLSX ────────────────────────────────────────────────────────────────
 async function shareXLSX() {
   _busy++;
-  navigator.clipboard?.writeText('servicematerialscontrolling@canon.ch').catch(() => {});
-  track('inv_exported', { wh: S.wh || '', v: Object.keys(S.scanned).length });
+  navigator.clipboard?.writeText([MAIL_TO, MAIL_CC].filter(Boolean).join('; ')).catch(() => {});
   try {
     const { wb, outName } = await _buildFilledXlsx();
     const data = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });

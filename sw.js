@@ -1,7 +1,7 @@
 // ── Inventur Scanner – Service Worker ────────────────────────────────────────
 // WICHTIG: CACHE_NAME hochzählen (v2, v3, …) bei jedem Deployment.
 // Das löst die Update-Erkennung im Browser aus.
-const CACHE_NAME = 'inventur-v77';
+const CACHE_NAME = 'inventur-v78';
 const SHARE_CACHE = 'inventur-share'; // geteilte XLSX, muss ein Update überleben
 
 // App-Shell (müssen alle erfolgreich geladen werden)
@@ -87,9 +87,6 @@ self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
 
   if (event.request.method !== 'GET') return; // Share-Target-POST: siehe oben
-
-  // Analytics: nativ durchlassen, nicht cachen
-  if (url.hostname === 'script.google.com' || url.hostname === 'script.googleusercontent.com') return;
 
   // masterlist.json: Network-first → immer aktuellste Daten
   if (url.pathname.endsWith('masterlist.json')) {
