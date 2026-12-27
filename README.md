@@ -1,116 +1,202 @@
-# Inventory
+# 📦 Inventory Scanner
 
-Mobile PWA for warehouse inventory counts – runs directly in the phone browser, no app store needed.
+Find parts, check stock in every warehouse and count inventories with your phone.
+Runs in the browser, no app store and no login needed.
 
-**App URL:** `https://danihinder.github.io/inventory/`
+**Open the app: [danihinder.github.io/inventory](https://danihinder.github.io/inventory/)**
+
+| | |
+|---|---|
+| [Install](#install) | Put the app on your home screen |
+| [Search](#search) | Which warehouse has the part I need? |
+| [Warehouses](#warehouses) | What is in this warehouse? |
+| [Inventory](#inventory) | Count a warehouse and send the result |
+| [Where the data comes from](#where-the-data-comes-from) | How current are the stock levels? |
+| [Good to know](#good-to-know) | Offline use, updates, privacy |
+| [About this project](#about-this-project) | Who is behind it, feedback |
 
 ---
 
 ## Install
 
-**Android (Chrome):**
-Address bar → ⋮ menu → "Add to Home screen"
+Open the [app link](https://danihinder.github.io/inventory/) on your phone, then add it to the home screen. The app also works without this step, directly in the browser.
 
-**iOS (Safari):**
-Share icon → "Add to Home Screen"
+### Android – Chrome
 
-The app also works without installation directly in the browser.
+1. Open the **⋮** menu and tap **Installieren und Verknüpfung erstellen** (Install and create shortcut)
+2. Tap **Installieren** (Install)
+3. Confirm with **Installieren**
+
+<p>
+<img src="docs/img/install-android-chrome-1.png" width="23%" alt="Chrome menu with the install entry highlighted">
+<img src="docs/img/install-android-chrome-2.png" width="23%" alt="Choice between install and shortcut">
+<img src="docs/img/install-android-chrome-3.png" width="23%" alt="Confirm the installation">
+<img src="docs/img/icon-android.png" width="16%" alt="App icon on the Android home screen">
+</p>
+
+### Android – Firefox
+
+Open the **⋮** menu and tap **App zum Startbildschirm hinzufügen** (Add app to home screen).
+
+<img src="docs/img/install-android-firefox.png" width="23%" alt="Firefox menu with the home screen entry highlighted">
+
+### iPhone
+
+Open the **Share** menu of the browser and tap **Add to Home Screen**.
+
+<p>
+<img src="docs/img/install-ios.png" width="23%" alt="iPhone share menu with Add to Home Screen highlighted">
+<img src="docs/img/icon-ios.png" width="16%" alt="App icon on the iPhone home screen">
+</p>
 
 ---
 
-## How to use
+The bar at the bottom switches between **Search**, **Warehouses** and **Inventory**.
+The app always reopens where you left off.
 
-The bar at the bottom switches between the three areas: **Search**, **Warehouses** and **Inventory**.
-The app reopens where you left off.
+## Search
 
-### 1. Start an inventory
+Results appear while you type and narrow down with every character:
 
-Tap **Inventory** in the bar at the bottom.
+- **Number:** any part of the item number, e.g. `107005`
+- **Text:** any part of the description, e.g. `filter`
+- **Combined:** all words must match, e.g. `filter 107005`
+- **Barcode:** tap 📷 and scan the label
+
+Tap a result to see which warehouses have the part. **QOH** is the stock on hand, **MIN** the reorder quantity.
+
+**Favorites:** Tap the ★ next to a part, it turns yellow. Your favorites are listed whenever the search field is empty. **★ only** searches only within your favorites.
+
+<p>
+<img src="docs/img/search.png" width="30%" alt="Search results for filter 107005">
+<img src="docs/img/part.png" width="30%" alt="Stock of one part in all warehouses">
+<img src="docs/img/search-favorites.png" width="30%" alt="Search within favorites only">
+</p>
+
+**⚙ Filter warehouses** hides warehouses you are not interested in.
+
+**ℹ️** explains the text colors: the paler the text, the longer the part has been in stock. It also shows the date of the stock data.
+
+<p>
+<img src="docs/img/filter.png" width="30%" alt="Select the warehouses to show">
+<img src="docs/img/colors.png" width="30%" alt="Colors by storage duration and date of the data">
+</p>
+
+---
+
+## Warehouses
+
+Select a warehouse to see all its parts. Tap a part to see where else it is in stock.
+
+<img src="docs/img/warehouse.png" width="30%" alt="Parts list of one warehouse">
+
+---
+
+## Inventory
+
+### 1. Start
 
 **📋 Planned – you received a list from the back office**
 
 1. In Outlook, save the Excel attachment to the files on your phone
 2. In the app, tap **Open Back Office List** and select the saved file
 
-Keep the warehouse code in the filename, e.g. `Inventory CHU.8678 Edubook.xlsx` – the app uses it to detect the warehouse.
+Keep the warehouse code in the file name, e.g. `Inventory CHU.8678 Edubook.xlsx`. The app uses it to detect the warehouse.
 
 **⚡ Spontaneous – no list needed**
 
-Select the warehouse you want to count and tap **Start Without List**.
-The app creates the list itself from the latest stock data. The date of that data is shown;
-a red warning appears if it is more than 14 days old.
+Select the warehouse and tap **Start Without List**. The app creates the list from the latest stock data. A red warning appears if that data is more than 14 days old.
 
-### 2. Scan items
+<img src="docs/img/start.png" width="30%" alt="Start a planned or spontaneous inventory">
 
-Tap **Start Scanning** and hold the barcode in the center of the frame.
+### 2. Count
 
-- Only **7- or 10-digit** item numbers are accepted (Code 128 and Code 39). Other barcodes on the label, such as the country code, are ignored.
-- After a successful scan, enter the quantity and tap **Add**. The scanner is ready for the next item right away.
-- A red **"already added"** message means the label you just counted is still in view. Move it away to scan the next item. After a moment, the same item can be scanned again.
-- Use 🔦 for the flashlight and 📷 to switch the camera, if your phone supports it.
-- **Sound** turns beep and vibration on or off.
+1. Tap **Start Scanning**. The first time, allow access to the camera
+2. Hold the barcode in the center of the frame
+3. Enter the quantity and tap **Add**. The scanner is ready for the next part right away
 
-If a barcode is damaged or cannot be read, type the number into **Manual Entry** below the scan button.
+<p>
+<img src="docs/img/camera-ios.png" width="30%" alt="Allow camera access on the iPhone">
+<img src="docs/img/quantity.png" width="30%" alt="Enter the quantity">
+<img src="docs/img/scan-photo.jpg" width="30%" alt="Red message: part already added">
+</p>
 
-To correct a quantity, change it in the **Counted Items** list. Set it to 0 to remove the item.
+- **Red "already added" message:** the label you just counted is still in view. Move it away and scan the next part.
+- **Same part in another place?** Just scan it again, the quantity is added.
+- **Barcode damaged?** Type the number into **Manual Entry**.
+- **Too dark or blurry?** Use 🔦 for the flashlight and 📷 to switch the camera, if your phone supports it.
+- **Wrong quantity?** Correct it in the **Counted Items** list. Set it to 0 to remove the part.
 
-### 3. Merge with a colleague
+<img src="docs/img/counting.png" width="30%" alt="List of counted items">
 
-When several people count the same warehouse, each person starts the same inventory on their own phone. Then:
+### 3. Count together (optional)
+
+Each person starts the same inventory on their own phone. To combine the counts:
 
 1. Person A: **Merge with Colleague** → **Show QR Code**
-2. Person B: **Merge with Colleague** → **Scan Colleague's QR Code** → scan the code on Person A's phone
-3. The quantities are added together
+2. Person B: **Merge with Colleague** → **Scan Colleague's QR Code**
 
-You can keep counting and merge again later: only the difference is added, nothing is counted twice.
-Do not tap **Start New Inventory** in between – the app would treat it as a new count.
+Person B now has the total of both counts and sends the result.
+
+<p>
+<img src="docs/img/merge.png" width="30%" alt="Merge screen">
+<img src="docs/img/merge-qr.png" width="30%" alt="QR code with the own count">
+</p>
+
+You can keep counting and merge again later: only the difference is added, nothing is counted twice. Do not tap **Start New Inventory** in between, the app would treat it as a new count.
 
 One QR code holds about 590 different items. The app warns you before the limit is reached.
 
-### 4. Send the result
+### 4. Send
 
 Tap **Send Filled XLSX**.
 
-**iPhone:** The share sheet opens. Choose Outlook and paste the recipients – the app has already copied them. The subject is shown below the button.
+**Android**
 
-**Android:** The file is saved to **Downloads**. Then:
+1. The file is saved to **Downloads**
+2. Tap **Open Email**. Recipients and subject are already filled in
+3. **Attach the file** from Downloads and send the email
 
-1. Tap **Open Email** – recipients, CC and subject are already filled in
-2. **Attach the file** from Downloads
-3. Send
+**iPhone**
 
-Afterwards, tap **Start New Inventory** to begin a new count. This deletes the current count from the phone.
+1. The share sheet opens. Choose **Outlook**
+2. Paste the recipients, the app has already copied them
+3. Check the subject (it is shown below the button) and send the email
 
-### Search
+<p>
+<img src="docs/img/send.png" width="30%" alt="Send button with recipients and subject">
+<img src="docs/img/send-android.png" width="30%" alt="Android: steps to send the email">
+</p>
 
-Results appear while you type and narrow down with every character:
+### 5. Start the next one
 
-- **Number:** any part of the item number, e.g. `10701`
-- **Text:** any part of the description, e.g. `valve`
-- **Combined:** all words must match, e.g. `valve 1070`
+**Start New Inventory** deletes the current count from your phone. Send the result first.
 
-Tap a result to see the details, or scan a barcode.
+<img src="docs/img/new-inventory.png" width="30%" alt="Confirm deleting the current inventory">
 
-**Favorites:** Tap the ★ next to a part to save it – the star turns yellow. **★ only** shows just your favorites. When the search field is empty, your favorites are listed right away. They are stored only on your phone.
-Shows which warehouses carry the part and their current stock levels.
+---
 
-### Warehouses
+## Where the data comes from
 
-Browse all items in any warehouse with their stock levels and age.
+The stock data is updated **once a week**. It is the same data we all receive in the weekly inventory email: it is extracted from that email automatically and transferred to the app.
+
+Changes made since then are not included. To see how current the data is, tap **ℹ️** in Search or Warehouses and look for **Data as of**.
 
 ---
 
 ## Good to know
 
-- The count is stored only on your phone and survives closing or reloading the app.
-- After the first use with an internet connection, the app also works offline.
-- The app updates itself. The current version is shown at the top as **Build**.
-- The app does not collect any usage data.
+- **Your count** is stored only on your phone and survives closing the app. The same goes for your favorites.
+- **Offline:** After the first use with an internet connection, the app also works without one.
+- **Updates** install themselves. The current version is shown at the top as **Build**.
+- **Privacy:** The app does not collect any usage data.
 
 ---
 
-<img width="30%" height="2036" alt="grafik" src="https://github.com/user-attachments/assets/2542d00f-db7b-4ce6-b180-b362411000bb" />
-<img width="30%" height="2286" alt="grafik" src="https://github.com/user-attachments/assets/82a19913-5d63-4421-96ca-e329ba42c420" />
-<img width="30%" height="2286" alt="grafik" src="https://github.com/user-attachments/assets/2fffacce-e33b-42c1-ac27-844ede6e4110" />
-<img width="30%" height="2286" alt="grafik" src="https://github.com/user-attachments/assets/2ad6863d-6a7d-4cf6-b15d-8cc07743e0f9" />
-<img width="30%" height="2226" alt="grafik" src="https://github.com/user-attachments/assets/a9d33fcb-b75b-4c09-95f1-1974d7a32f43" />
+## About this project
+
+This app is a vibe-coded hobby project of mine and has nothing to do with Canon. It only works with our own warehouse list, so it is not suitable for other departments.
+
+It is not a secret, but there is no need to shout it from the rooftops either.
+
+Found a bug or have an idea for improving it? I am grateful for any feedback.

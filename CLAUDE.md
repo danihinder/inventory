@@ -22,6 +22,7 @@ Bewusste Entscheidung: kein Node.js, kein npm, kein Framework — direkt im Brow
 | `manifest.json` | PWA-Metadaten (Icon als inline SVG data-URI) |
 | `sw.js` | Service Worker, Cache-Name = `inventur-v<Build>` |
 | `data/masterlist.json` | Stammdaten: Artikelname + QOH/MIN je Lager |
+| `README.md` + `docs/img/` | Bebilderte Anleitung (englisch) für die Kollegen. Originale in `Anleitung/` (gitignored, nicht veröffentlichen); Namen von Kollegen in den Bildern unkenntlich machen |
 | `generate_masterlist.py` | Konvertiert Inventarliste(n) → masterlist.json + auto git push (Pipeline s.u.) |
 | `inventar_mail_watch.py` | Windows/Outlook: speichert wöchentliche Inventarliste aus Mail-Anhang, ruft danach `generate_masterlist.py` auf (gesamte Pipeline in einem Prozess) |
 
