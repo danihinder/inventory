@@ -78,6 +78,7 @@ Beenden mit `Ctrl+C`.
 | ------------------- | --------------------------------------------------------------------------------------- | --------------------------------- |
 | `--watch`           | Quellen überwachen, bei Änderung automatisch ausführen                                  | aus                                |
 | `--interval N`      | Prüfintervall in Sekunden (nur mit `--watch`)                                            | `30`                               |
+| `--accept-drop`     | Plausibilitätsprüfung (Rückgang > 25 %) einmalig übergehen                               | aus                                |
 | `--no-push`         | Nur konvertieren, kein Git-Commit/Push                                                   | aus                                |
 | `--inventar-dir PFAD` | Ordner mit den wöchentlichen Inventarlisten (Primärquelle)                            | `PART_MGMT/weekly_inventorylist/`  |
 | `--input PFAD`      | Pfad zur Fallback-XLSX (nur genutzt wenn Primärquelle fehlt/kaputt UND diese Datei neuer ist als der bestehende Stand) | `<inventar-dir>/Inventory value by item number, planned status, and age.xlsx` |
@@ -150,6 +151,12 @@ Spalten), ggf. `WEEKLY_COL_ALIASES` in `generate_masterlist.py` um die neue
 Schreibweise ergänzen. Bis dahin läuft der Fallback automatisch (falls
 aktuell genug).
 
+**`... unplausibel starker Rückgang ...`**
+→ Lager, Artikel, Positionen, Bestand oder MIN-Summe sind gegenüber der
+bestehenden `masterlist.json` um mehr als 25 % gesunken (normal sind höchstens
+9 %). Meist ist die Liste unvollständig. Stimmt der Rückgang, einmalig
+`python generate_masterlist.py --accept-drop` ausführen.
+
 **`_masterlist_alarm.txt` existiert weiterhin nach dem Fix**
 → Wird erst beim nächsten erfolgreichen Lauf der Primärquelle automatisch
 gelöscht — einfach `generate_masterlist.py` erneut laufen lassen (oder
@@ -162,7 +169,7 @@ Verhalten — kein Rückschritt zu älteren Daten. Steht auch so in der
 Alarm-Datei.
 
 **`Git-Fehler: ...`**
-→ Manuell pushen:
+→ Wird beim nächsten Lauf automatisch nachgeholt. Falls es dauerhaft scheitert, manuell pushen:
 
 ```bash
 git add data/masterlist.json

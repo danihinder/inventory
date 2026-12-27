@@ -242,6 +242,7 @@ def run_masterlist_conversion():
     result = subprocess.run(
         [sys.executable, str(script)],
         cwd=str(SCRIPT_DIR), capture_output=True, text=True,
+        encoding="utf-8", errors="replace",
     )
     if result.stdout:
         print(result.stdout, end="")

@@ -223,6 +223,14 @@ liegengebliebene Kopie) — **passiert nichts**: `masterlist.json` bleibt
 byte-identisch unverändert, kein Commit, kein Push, kein Rückschritt zu
 älteren Daten. Genauso wenn gar keine Fallback-Datei existiert.
 
+**Plausibilitätsprüfung:** Sinkt Lager-, Artikel- oder Positionszahl, Bestand oder
+MIN-Summe um mehr als 25 % (`MAX_DROP`) gegenüber der bestehenden `masterlist.json`,
+gilt die Liste als fehlerhaft → Alarm + Fallback-Logik wie oben (der Fallback wird
+gleich geprüft). Stimmt der Rückgang: einmalig `--accept-drop`.
+
+**Commits nur bei echter Änderung:** `_generated` allein löst keinen Commit mehr aus
+(`same_content`). Ein fehlgeschlagener Push wird beim nächsten Lauf nachgeholt.
+
 **Alarm-Mechanismus:** In jedem dieser Fehlerfälle schreibt
 `generate_masterlist.py` eine `PART_MGMT/weekly_inventorylist/_masterlist_alarm.txt` mit
 Zeitstempel, genauer Fehlermeldung und was daraufhin passiert ist (Fallback

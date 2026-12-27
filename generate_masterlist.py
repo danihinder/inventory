@@ -45,6 +45,14 @@ import socket
 from pathlib import Path
 from collections import defaultdict
 
+# Windows gibt an Pipes (Aufruf durch inventar_mail_watch.py) cp1252 aus - Emojis in den
+# Meldungen würden das Script abbrechen, bevor Alarm und Fallback ausgeführt sind.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding='utf-8', errors='replace')
+    except Exception:
+        pass
+
 try:
     import openpyxl
 except ImportError:
@@ -91,6 +99,12 @@ WEEKLY_COL_ALIASES = {
     'eng':  ['ENGINEER/LOCATION NAME'],
 }
 WEEKLY_REQUIRED_COLS = ['sub', 'item', 'name', 'min', 'qoh']
+
+
+# Plausibilitätsprüfung: Alarm, wenn eine Kennzahl gegenüber der bestehenden
+# masterlist.json um mehr als diesen Anteil sinkt (unvollständige Liste, falsche
+# Spalte ...). Normale Schwankung März-Dezember 2026: höchstens 9 %.
+MAX_DROP = 0.25
 
 
 class WeeklyFormatError(Exception):
@@ -413,6 +427,43 @@ def convert_old(input_path: Path):
     return data
 
 
+def read_existing(out_path: Path):
+    """Bestehende masterlist.json, oder None wenn nicht vorhanden/unlesbar."""
+    try:
+        return json.loads(out_path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+
+
+def same_content(a, b) -> bool:
+    """Vergleich ohne '_generated' - sonst gäbe es täglich einen leeren Commit."""
+    def strip(d):
+        return {k: v for k, v in d.items() if k != '_generated'}
+    return a is not None and b is not None and strip(a) == strip(b)
+
+
+def find_drops(new: dict, old) -> list:
+    """Kennzahlen, die gegenüber der bestehenden Liste um mehr als MAX_DROP gesunken sind."""
+    def stats(d):
+        locs = [loc for e in d['i'].values() for loc in e['l'].values()]
+        return {
+            'Lager':       len(d['_w']),
+            'Artikel':     len(d['i']),
+            'Positionen':  len(locs),
+            'Bestand QOH': sum(loc['qoh'] for loc in locs),
+            'Summe MIN':   sum(loc['min'] for loc in locs),
+        }
+    if not old:
+        return []
+    try:
+        before = stats(old)
+    except (KeyError, TypeError, AttributeError):
+        return []  # bestehende Datei unbrauchbar -> nichts zu vergleichen
+    after = stats(new)
+    return [f"{k}: {before[k]} -> {after[k]} ({(after[k] / before[k] - 1) * 100:.0f} %)"
+            for k in before if before[k] > 0 and after[k] < before[k] * (1 - MAX_DROP)]
+
+
 def read_existing_stand(out_path: Path):
     """Liest '_stand' aus einer bereits vorhandenen masterlist.json (falls
     vorhanden) - dient als Referenz um zu entscheiden ob eine Fallback-Datei
@@ -491,10 +542,22 @@ def run_watch(input_path: Path, inventar_dir: Path, out_path: Path, no_push: boo
         print("\nWatcher beendet.")
 
 
-def convert(input_path: Path, inventar_dir: Path, out_path: Path, no_push: bool):
+def load_source(input_path: Path, inventar_dir: Path, out_path: Path, accept_drop: bool):
+    """Liest die wöchentliche Liste, sonst die Fallback-Datei. None = nichts übernehmen
+    (Alarm ist dann bereits geschrieben)."""
+    existing = read_existing(out_path)
+    accept_hint = ("Falls der Rückgang stimmt, einmalig von Hand übernehmen:\n"
+                   "    python generate_masterlist.py --accept-drop\n")
     try:
         data = convert_weekly(inventar_dir)
+        drops = [] if accept_drop else find_drops(data, existing)
+        if drops:
+            raise WeeklyFormatError(
+                f"{data['_source']}: unplausibel starker Rückgang gegenüber der bestehenden "
+                f"masterlist.json (Grenze {MAX_DROP:.0%}):\n  " + "\n  ".join(drops)
+                + "\n" + accept_hint)
         clear_alarm(inventar_dir)
+        return data
     except WeeklyFormatError as e:
         print(f"⚠️  Wöchentliche Quelle fehlgeschlagen: {e}")
 
@@ -503,7 +566,7 @@ def convert(input_path: Path, inventar_dir: Path, out_path: Path, no_push: bool)
                         f"Auch keine Fallback-Datei gefunden ({input_path.name}) - "
                         f"masterlist.json wurde NICHT veraendert.")
             print(f"❌ Auch Fallback-Datei nicht gefunden: {input_path} - nichts unternommen.")
-            return
+            return None
 
         fallback_date = datetime.datetime.fromtimestamp(os.path.getmtime(str(input_path))).date()
         existing_stand = read_existing_stand(out_path)
@@ -514,23 +577,45 @@ def convert(input_path: Path, inventar_dir: Path, out_path: Path, no_push: bool)
                         f"- Fallback waere ein Rueckschritt, masterlist.json wurde NICHT veraendert.")
             print(f"   Fallback-Datei ({fallback_date}) ist nicht neuer als bestehender Stand "
                   f"({existing_stand}) - nichts unternommen.")
-            return
+            return None
+
+        data = convert_old(input_path)
+        drops = [] if accept_drop else find_drops(data, existing)
+        if drops:
+            write_alarm(inventar_dir, str(e),
+                        f"Auch die Fallback-Datei {input_path.name} ist unplausibel:\n  "
+                        + "\n  ".join(drops) + "\nmasterlist.json wurde NICHT veraendert.")
+            print("❌ Auch Fallback-Datei unplausibel - nichts unternommen.")
+            return None
 
         write_alarm(inventar_dir, str(e),
                     f"masterlist.json wurde stattdessen aus der Fallback-Datei "
                     f"{input_path.name} (Stand {fallback_date}) erzeugt.")
-        data = convert_old(input_path)
+        return data
 
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    json_str = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
-    out_path.write_text(json_str, encoding='utf-8')
 
-    size_kb = len(json_str.encode()) / 1024
-    print(f"OK  Gespeichert: {out_path}  ({size_kb:.0f} KB)  Quelle: {data['_source']}")
+def convert(input_path: Path, inventar_dir: Path, out_path: Path, no_push: bool,
+            accept_drop: bool = False):
+    data = load_source(input_path, inventar_dir, out_path, accept_drop)
 
+    if data is not None:
+        existing = read_existing(out_path)
+        if same_content(data, existing):
+            print("Inhalt unverändert - masterlist.json wird nicht neu geschrieben.")
+            data = existing
+        else:
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            json_str = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
+            out_path.write_text(json_str, encoding='utf-8')
+            size_kb = len(json_str.encode()) / 1024
+            print(f"OK  Gespeichert: {out_path}  ({size_kb:.0f} KB)  Quelle: {data['_source']}")
+
+    # Auch ohne neue Daten: ein zuvor fehlgeschlagener Commit/Push wird nachgeholt
     if not no_push:
-        is_fallback = data['_source'].startswith('fallback:')
-        git_push(out_path, data['_generated'], is_fallback)
+        current = data or read_existing(out_path)
+        if current:
+            git_push(out_path, current.get('_generated', ''),
+                     str(current.get('_source', '')).startswith('fallback:'))
 
 
 def main():
@@ -548,6 +633,8 @@ def main():
                         help='Quellen überwachen, bei Änderung automatisch konvertieren + pushen')
     parser.add_argument('--interval', type=int, default=30,
                         help='Prüfintervall in Sekunden (nur mit --watch, default: 30)')
+    parser.add_argument('--accept-drop', action='store_true',
+                        help=f'Plausibilitätsprüfung (Rückgang > {MAX_DROP * 100:.0f} %%) einmalig übergehen')
     args = parser.parse_args()
 
     input_path    = Path(args.input)
@@ -558,7 +645,7 @@ def main():
         run_watch(input_path, inventar_dir, out_path, args.no_push, args.interval)
         return
 
-    convert(input_path, inventar_dir, out_path, args.no_push)
+    convert(input_path, inventar_dir, out_path, args.no_push, args.accept_drop)
 
 
 def git_push(json_path: Path, date_str: str, is_fallback: bool = False):
@@ -566,25 +653,26 @@ def git_push(json_path: Path, date_str: str, is_fallback: bool = False):
     repo_dir = json_path.parent.parent  # inventur-pwa/
 
     def run(cmd):
-        result = subprocess.run(cmd, cwd=str(repo_dir), capture_output=True, text=True)
+        result = subprocess.run(cmd, cwd=str(repo_dir), capture_output=True,
+                                text=True, encoding='utf-8', errors='replace')
         if result.returncode != 0:
             raise RuntimeError(result.stderr.strip() or result.stdout.strip())
         return result.stdout.strip()
 
     print()
+    rel = json_path.relative_to(repo_dir).as_posix()
     try:
-        # Nur pushen wenn sich die Datei tatsächlich geändert hat
-        changed = run(['git', 'diff', '--name-only', str(json_path.relative_to(repo_dir))])
-        if not changed:
-            # Auch untracked prüfen
-            status = run(['git', 'status', '--porcelain', str(json_path.relative_to(repo_dir))])
-            if not status:
-                print("Git: keine Aenderungen, kein Push noetig.")
-                return
+        if run(['git', 'status', '--porcelain', '--', rel]):
+            suffix = ' (Fallback: alte Quelle wg. Format-Problem)' if is_fallback else ''
+            run(['git', 'add', '--', rel])
+            # Nur diese Datei committen, auch wenn gerade anderes gestaged ist
+            run(['git', 'commit', '-m', f'Masterlist Update {date_str}{suffix}', '--', rel])
+        elif not run(['git', 'log', '--format=%h', '@{u}..HEAD', '--', rel]):
+            print("Git: keine Aenderungen, kein Push noetig.")
+            return
+        else:
+            print("Git: frueherer Masterlist-Commit noch nicht gepusht - wird nachgeholt.")
 
-        suffix = ' (Fallback: alte Quelle wg. Format-Problem)' if is_fallback else ''
-        run(['git', 'add', str(json_path.relative_to(repo_dir))])
-        run(['git', 'commit', '-m', f'Masterlist Update {date_str}{suffix}'])
         run(['git', 'push'])
         print("Git: committed + pushed -> GitHub Pages wird aktualisiert.")
     except RuntimeError as e:
