@@ -130,10 +130,12 @@ Doppelscan-Schutz: gleicher Code innerhalb 2500ms wird ignoriert.
 
 ## Expert Mode
 
-Aktivierung: **7× Tap auf das Build-Label** im Header → PIN-Dialog → `675756`
-Deaktivierung: erneut 7× Tap (kein PIN nötig).
+Aktivierung: **7× Tap auf das Build-Label** im Header → Passwort-Dialog (ein einziges Passwort, Gross-/Kleinschreibung egal,
+im Code nur als SHA-256 `EXPERT_HASH`; nie im Klartext ins Repo schreiben, es ist öffentlich)
+Deaktivierung: erneut 7× Tap (kein Passwort nötig).
 
-Gespeichert in `localStorage` Key `inventur_expert`.
+Gespeichert in `localStorage` Key `inventur_expert2` (seit Build 87). Neuer Key-Name = alle fliegen einmalig raus.
+Zweck: Schummeln beim Zählen etwas umständlicher machen, kein echter Schutz. Search und Warehouses zeigen QOH bewusst immer.
 
 Expert-only Elemente:
 - Qty-Modal: "MIN laut System" + "QOH laut System" (im Normalmodus versteckt, damit Techniker nicht einfach den Sollbestand einträgt)

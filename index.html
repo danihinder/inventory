@@ -706,7 +706,7 @@
 const MASTERLIST_URL  = 'data/masterlist.json';
 const SESSION_KEY     = 'inventur_v1';
 const WH_FILTER_KEY   = 'inventur_wh_filter';
-const BUILD           = 86;
+const BUILD           = 87;
 
 let whFilter = null; // null = all visible; Set<sub> = filtered
 
@@ -1145,7 +1145,11 @@ let soundOn  = localStorage.getItem('inventur_sound') !== '0'; // default: an
 let audioCtx = null;
 
 // Expert Mode
-let expertMode = localStorage.getItem('inventur_expert') === '1';
+// Neuer Schlüssel seit Build 87: alle bisherigen Aktivierungen verfallen einmalig
+const EXPERT_KEY  = 'inventur_expert2';
+const EXPERT_HASH = '054cb578cded9a9430f7eaabf9a7464f001dd5b1e94ad51d04c17ca46c54d179'; // SHA-256 des Passworts (Kleinbuchstaben)
+localStorage.removeItem('inventur_expert');
+let expertMode = localStorage.getItem(EXPERT_KEY) === '1';
 let _buildTaps = 0, _buildTimer = null;
 function onBuildTap() {
   _buildTaps++;
@@ -1156,26 +1160,17 @@ function onBuildTap() {
     clearTimeout(_buildTimer);
     if (expertMode) {
       expertMode = false;
-      localStorage.removeItem('inventur_expert');
+      localStorage.removeItem(EXPERT_KEY);
       _updateBuildLabel();
       applyMode();
     } else {
-      const pin = prompt('PIN:');
+      const pin = prompt('Password:');
       if (pin) {
-        const _expertHashes = {
-          'c3e1738736e102ee572cf25b2c15d4956ff121bc988ac13abdab872f35cbf2bc': 'dh',
-          '8ff4d05d21c2ba16af7c41abf4b75eb2855e291ef34bcbbd30a91dc371e03f1e': 'p1',
-          'd677f6e2b9720bcbbac2b9d163885fef453713e46bbc44421fd4f4ffb5f41285': 'p2',
-          'ce8457d59078a699acb70416f88155a96a906b7b7aad43708402e3a3bcc8a4b4': 'p3',
-          '61b8fa28b26002401d2404da5d867ca7cdb3089e8d845b3a5cf69f10fc637116': 'p4',
-          '8d57a52196dfab7020a5cf06e22e81c32e263ca7797ffaf26fa5954d2a7943d6': 'p5',
-          '67f762206af09f4b730a7e1f6c41ee8fc2438e189dbff015f4e9908a105a96c5': 'p6',
-        };
-        crypto.subtle.digest('SHA-256', new TextEncoder().encode(pin)).then(buf => {
+        crypto.subtle.digest('SHA-256', new TextEncoder().encode(pin.trim().toLowerCase())).then(buf => {
           const hex = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
-          if (_expertHashes[hex]) {
+          if (hex === EXPERT_HASH) {
             expertMode = true;
-            localStorage.setItem('inventur_expert', '1');
+            localStorage.setItem(EXPERT_KEY, '1');
             _updateBuildLabel();
             applyMode();
           }
