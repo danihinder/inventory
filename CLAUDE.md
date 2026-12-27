@@ -101,7 +101,7 @@ Alle werden vom SW gecacht (best-effort). Transitive Deps des zxing-wasm
 - **Kamera warmhalten (Build 76):** Nach einem Treffer bleibt der Stream während der Mengeneingabe offen
   (`parkStream`/`takeParked`), der nächste Scan startet ohne `getUserMedia`. Freigabe bei Abbrechen,
   App im Hintergrund oder nach 60 s. Das eben hinzugefügte Etikett wird ignoriert, bis es 1,5 s nicht
-  mehr im Bild war (`acceptMainCode`).
+  mehr im Bild war (`acceptMainCode`); bleibt es liegen, erscheint eine rote Meldung auf dem Kamerabild.
 - Torch + Zoom: via `track.getCapabilities()` und `applyConstraints({advanced: […]})`.
   Capability-gated (Buttons sichtbar nur wenn die Kamera es meldet). Auf iOS Safari
   ist Torch wankelig — fehlgeschlagene Toggles erscheinen in der Debug-Zeile.
@@ -256,6 +256,11 @@ gleich geprüft). Stimmt der Rückgang: einmalig `--accept-drop`.
 
 **Commits nur bei echter Änderung:** `_generated` allein löst keinen Commit mehr aus
 (`same_content`). Ein fehlgeschlagener Push wird beim nächsten Lauf nachgeholt.
+
+**Alarm bei veralteter Liste:** Ist `_stand` älter als 14 Tage (`STALE_DAYS`), entsteht
+`_masterlist_veraltet.txt` im selben Ordner (`check_stale`) und verschwindet, sobald wieder eine aktuelle
+Liste da ist. Neue Alarm-Dateien öffnen sich unter Windows einmal im Editor (`show_file`). Die App warnt
+ab demselben Alter rot bei der spontanen Inventur.
 
 **Alarm-Mechanismus:** In jedem dieser Fehlerfälle schreibt
 `generate_masterlist.py` eine `PART_MGMT/weekly_inventorylist/_masterlist_alarm.txt` mit

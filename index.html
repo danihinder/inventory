@@ -300,6 +300,15 @@
     .btn-sound        { background: var(--green); color: #fff; border: none; }
     .btn-sound.off    { background: #fff; color: var(--muted); border: 2px solid var(--border); }
 
+    /* Meldung auf dem Kamerabild: Teil wurde gerade schon hinzugefügt */
+    .scan-repeat {
+      position: absolute; left: 0; right: 0; bottom: 0; z-index: 3;
+      background: var(--red); color: #fff;
+      padding: 12px 14px; text-align: center;
+      font-size: 20px; font-weight: 800; line-height: 1.3;
+    }
+    .scan-repeat small { display: block; font-size: 15px; font-weight: 600; }
+
     .btn:disabled { opacity: .45; cursor: default; }
 
     /* ── NORMAL / EXPERT MODE LAYOUT ── */
@@ -572,6 +581,7 @@
       <video id="video-main" playsinline muted autoplay></video>
       <button type="button" class="cam-btn" id="cam-main" onclick="cycleCamera('main')" hidden>📷<span class="idx" id="cam-idx-main"></span></button>
       <button type="button" class="torch-btn" id="torch-main" onclick="toggleTorch('main')" hidden>🔦</button>
+      <div class="scan-repeat hidden" id="scan-repeat" role="alert">✋ <span id="scan-repeat-code"></span> already added<small>Move it away to scan it again</small></div>
     </div>
     <div class="zoom-row" id="zoom-main" hidden>
       <span>🔍</span>
@@ -634,7 +644,7 @@
 const MASTERLIST_URL  = 'data/masterlist.json';
 const SESSION_KEY     = 'inventur_v1';
 const WH_FILTER_KEY   = 'inventur_wh_filter';
-const BUILD           = 78;
+const BUILD           = 79;
 
 let whFilter = null; // null = all visible; Set<sub> = filtered
 
@@ -1025,7 +1035,22 @@ let scannerAutoReopen = false;
 // Gerade hinzugefügter Artikel: liegt sein Etikett nach „Add“ noch im Bild, wird es ignoriert,
 // bis es REPEAT_MS lang nicht mehr zu sehen war. Danach ist derselbe Artikel wieder scanbar.
 const REPEAT_MS = 1500;
-let _justAdded = null; // {code, seen}
+let _justAdded = null; // {code, seen, ready}
+// Meldung erst zeigen, wenn das Etikett liegen bleibt – nicht bei jedem normalen Weiterscannen
+const REPEAT_WARN_MS = 600;
+let _repeatTimer = null;
+
+function hideRepeatWarning() {
+  clearTimeout(_repeatTimer);
+  document.getElementById('scan-repeat').classList.add('hidden');
+}
+
+function showRepeatWarning(code) {
+  document.getElementById('scan-repeat-code').textContent = code;
+  document.getElementById('scan-repeat').classList.remove('hidden');
+  clearTimeout(_repeatTimer);
+  _repeatTimer = setTimeout(hideRepeatWarning, REPEAT_MS); // weg, sobald wieder scanbar
+}
 
 function acceptMainCode(raw) {
   if (!isInventoryCode(raw)) return false;
@@ -1033,8 +1058,7 @@ function acceptMainCode(raw) {
     const now = Date.now();
     if (!scan1D || now - _justAdded.seen < REPEAT_MS) {
       _justAdded.seen = now;
-      document.getElementById('scan-hint').textContent =
-        `✓ ${_justAdded.code} already added – move it away to scan it again`;
+      if (_justAdded.ready && now - _justAdded.ready >= REPEAT_WARN_MS) showRepeatWarning(_justAdded.code);
       return false;
     }
   }
@@ -1235,6 +1259,7 @@ function initLager() {
 
 // Auswahl für spontane Inventur: nur Techniker- und Kundenlager (CHU.nnnn)
 const SPONT_WH_KEY = 'inventur_spont_wh';
+const STALE_DAYS   = 14; // gleicher Wert wie STALE_DAYS in generate_masterlist.py
 function initSpontaneous() {
   const sel = document.getElementById('spont-select');
   if (!S.ml?._w) {
@@ -1254,7 +1279,15 @@ function initSpontaneous() {
     sel.appendChild(opt);
   }
   document.getElementById('btn-spont').disabled = !sel.value;
-  if (S.ml._stand) document.getElementById('spont-stand').textContent = `Stock data as of ${S.ml._stand}.`;
+  if (S.ml._stand) {
+    const el   = document.getElementById('spont-stand');
+    const days = Math.floor((Date.now() - new Date(S.ml._stand + 'T00:00:00')) / 86400000);
+    const old  = days > STALE_DAYS;
+    el.textContent = old
+      ? `⚠️ Stock data is ${days} days old (${S.ml._stand}) – the list may be incomplete.`
+      : `Stock data as of ${S.ml._stand}.`;
+    el.style.cssText = old ? 'display:block;margin-top:6px;color:var(--red);font-weight:700' : '';
+  }
 }
 
 // Spontane Inventur: Liste aus der Masterlist erzeugen (Artikel mit Bestand), im selben Format wie
@@ -1515,7 +1548,7 @@ async function toggleScan() {
       throw e;
     }
     if (!handle) return;
-    if (_justAdded) _justAdded.seen = Date.now();
+    if (_justAdded) _justAdded.seen = _justAdded.ready = Date.now();
     scan1D = handle;
     setupTrackControls(scan1D.track, 'main');
   };
@@ -1532,6 +1565,7 @@ async function toggleScan() {
 function stopScan(keepCamera = false) {
   _scanGen.main++;
   _justAdded = null;
+  hideRepeatWarning();
   if (scan1D) { scan1D.stop(keepCamera); scan1D = null; }
   hideTrackControls('main');
   document.getElementById('scan-modal').classList.remove('open');

@@ -106,6 +106,11 @@ WEEKLY_REQUIRED_COLS = ['sub', 'item', 'name', 'min', 'qoh']
 # Spalte ...). Normale Schwankung März-Dezember 2026: höchstens 9 %.
 MAX_DROP = 0.25
 
+# Alarm, wenn der Stand der masterlist.json älter ist als so viele Tage (die Liste kommt
+# normalerweise alle 1-2 Wochen). Die App warnt ab demselben Alter (STALE_DAYS in index.html).
+STALE_DAYS     = 14
+STALE_FILENAME = "_masterlist_veraltet.txt"
+
 
 class WeeklyFormatError(Exception):
     """Wöchentliche Liste fehlt oder hat ein unerwartetes Spaltenlayout.
@@ -480,9 +485,46 @@ def read_existing_stand(out_path: Path):
     return None
 
 
+def show_file(path: Path):
+    """Öffnet einen neuen Alarm unter Windows im Editor - eine Datei im Ordner übersieht man."""
+    try:
+        os.startfile(str(path))
+    except (AttributeError, OSError):
+        pass  # nicht Windows oder keine Anzeige möglich
+
+
+def check_stale(inventar_dir: Path, out_path: Path, today=None):
+    """Alarm-Datei schreiben/löschen, je nach Alter des Stands. Meldet sich pro Lücke nur einmal."""
+    path  = inventar_dir / STALE_FILENAME
+    stand = read_existing_stand(out_path)
+    if stand is None:
+        return
+    days = ((today or datetime.date.today()) - stand).days
+    if days <= STALE_DAYS:
+        if path.exists():
+            path.unlink()
+            print(f"✅ Inventarliste wieder aktuell ({path.name} gelöscht).")
+        return
+    print(f"🚨 Inventarliste veraltet: Stand {stand}, {days} Tage alt.")
+    if path.exists():
+        return
+    inventar_dir.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        f"Die Inventarliste der Inventur-App ist veraltet: Stand {stand} (mehr als {STALE_DAYS} Tage).\n\n"
+        f"Mögliche Ursachen:\n"
+        f"- Es kam keine neue Mail mit der Liste (beim Absender nachfragen).\n"
+        f"- Die Mail kam von einem neuen Absender oder der Anhang heisst nicht mehr 'Invent...'.\n"
+        f"- Die Liste konnte nicht gelesen werden (siehe {ALARM_FILENAME}, falls vorhanden).\n\n"
+        f"Eine von Hand in diesen Ordner gelegte Liste wird ebenfalls übernommen.\n"
+        f"Diese Datei verschwindet automatisch, sobald wieder eine aktuelle Liste da ist.\n",
+        encoding='utf-8')
+    show_file(path)
+
+
 def write_alarm(inventar_dir: Path, message: str, note: str = ''):
     inventar_dir.mkdir(parents=True, exist_ok=True)
     alarm_path = inventar_dir / ALARM_FILENAME
+    is_new = not alarm_path.exists()
     ts = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
     alarm_path.write_text(
         f"[{ts}] Wöchentliche Inventarliste konnte nicht gelesen werden:\n\n"
@@ -494,6 +536,8 @@ def write_alarm(inventar_dir: Path, message: str, note: str = ''):
         encoding='utf-8'
     )
     print(f"🚨 ALARM geschrieben: {alarm_path}")
+    if is_new:
+        show_file(alarm_path)
 
 
 def clear_alarm(inventar_dir: Path):
@@ -609,6 +653,8 @@ def convert(input_path: Path, inventar_dir: Path, out_path: Path, no_push: bool,
             out_path.write_text(json_str, encoding='utf-8')
             size_kb = len(json_str.encode()) / 1024
             print(f"OK  Gespeichert: {out_path}  ({size_kb:.0f} KB)  Quelle: {data['_source']}")
+
+    check_stale(inventar_dir, out_path)
 
     # Auch ohne neue Daten: ein zuvor fehlgeschlagener Commit/Push wird nachgeholt
     if not no_push:

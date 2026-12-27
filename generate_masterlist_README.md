@@ -157,6 +157,10 @@ bestehenden `masterlist.json` um mehr als 25 % gesunken (normal sind höchstens
 9 %). Meist ist die Liste unvollständig. Stimmt der Rückgang, einmalig
 `python generate_masterlist.py --accept-drop` ausführen.
 
+**`_masterlist_veraltet.txt` erscheint**
+→ Der Stand der Masterlist ist älter als 14 Tage. Meist kam keine Mail mit neuer Liste.
+Neue Liste in den Ordner legen oder beim Absender nachfragen; die Datei verschwindet dann von selbst.
+
 **`_masterlist_alarm.txt` existiert weiterhin nach dem Fix**
 → Wird erst beim nächsten erfolgreichen Lauf der Primärquelle automatisch
 gelöscht — einfach `generate_masterlist.py` erneut laufen lassen (oder
