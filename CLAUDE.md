@@ -139,9 +139,14 @@ Expert-only Elemente:
 ## Merge-Funktion (QR-Code)
 
 Person A zeigt QR-Code (`showExportQR`), Person B scannt ihn (`startQRImport`).
-Payload: `GZ:<gzip+base64>` (Fallback `RAW:<base64>`), enthält `S.scanned` als JSON.
-QR-Limit: 2953 Zeichen. Bei grösserem Datenbestand → manuelles Teilen nötig.
-Merge-Logik: Mengen werden **addiert** (kein Überschreiben).
+Payload: `G2:<gzip+base64>` (Fallback `R2:<base64>`), Inhalt `{zählungsId: [rev, {itemNr: anzahl}]}`:
+die eigene Zählung (`S.id`, `S.rev`) plus alle bereits eingelesenen (`S.parts`), getrennt je Kennung.
+Merge-Logik (`mergeParts`): pro Kennung wird nur die **Differenz** zum letzten bekannten Stand
+addiert, die eigene Kennung ignoriert → mehrfaches/gegenseitiges/indirektes Mergen zählt nichts doppelt.
+`S.scanned` ist immer die Summe aller Teile. Neue XLSX oder Reset → neue Kennung.
+Altes Format `GZ:`/`RAW:` (bis Build 72) wird noch gelesen; bei identischem Code mit Rückfrage (`S.merged`).
+QR-Limit: 2950 Zeichen (bis 2328 mit Fehlerkorrektur M, darüber L), ca. 590 verschiedene Artikel.
+Warnung im Hauptscreen ab 90 % (`updateMergeWarn`).
 
 ---
 
@@ -149,7 +154,8 @@ Merge-Logik: Mengen werden **addiert** (kein Überschreiben).
 
 - Cache-Name muss bei **jedem Deployment hochgezählt** werden: `inventur-v<N>` (idealerweise gleich wie `BUILD`)
 - `skipWaiting` im Install → neuer SW übernimmt sofort
-- `controllerchange` → App lädt automatisch neu (Session bleibt via localStorage)
+- `controllerchange` → App lädt automatisch neu (Session bleibt via localStorage), aber erst
+  wenn kein Dialog offen ist und nichts bearbeitet wird (`reloadWhenIdle`, Build 73)
 - **Auto-Update** (Build 68): Beim Page-Load und alle 10 Min ruft der Client `reg.update()`,
   damit iOS Safari nicht tagelang auf alter Version hängenbleibt
 - **Manueller Update-Button** (⟳ im Header, nur Expert-Mode): ruft `reg.update()` und
@@ -281,6 +287,6 @@ Referenz: `TSM/dartagnan.py` `_run_masterlist_fetch` wurde 2026-07-13 aus Robust
 
 ## Bekannte Einschränkungen / Offene Punkte
 
-- QR-Merge hat 2953-Zeichen-Limit → bei vielen Artikeln zu klein
+- QR-Merge: max. ca. 590 verschiedene Artikel (ein QR-Code, 2950 Zeichen)
 - iOS: AudioContext muss via User-Gesture erzeugt werden (Toggle-Button im Scanner-Modal)
 - Kein Multi-Lager in einer Session (immer ein XLSX = ein Lager)

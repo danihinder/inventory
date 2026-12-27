@@ -22,7 +22,16 @@
         } catch (_) {}
       }
       const mod = await import('https://cdn.jsdelivr.net/npm/zxing-wasm@2.1.2/dist/es/reader/index.js');
-      await mod.prepareZXingModule(); // WASM vorwärmen
+      // WASM vorwärmen. Default-Host fastly.jsdelivr.net ist im Canon-Netz (Umbrella) blockiert
+      // → gleiche Datei von cdn.jsdelivr.net laden.
+      await mod.prepareZXingModule({
+        overrides: {
+          locateFile: (path, prefix) => path.endsWith('.wasm')
+            ? 'https://cdn.jsdelivr.net/npm/zxing-wasm@2.1.2/dist/reader/' + path
+            : prefix + path,
+        },
+        fireImmediately: true,
+      });
       return { mode: 'wasm', readBarcodes: mod.readBarcodes };
     })();
   </script>
@@ -379,7 +388,7 @@
     <span id="merge-link" class="page-link" style="display:none" onclick="showPage('merge')">🤝 Merge →</span>
     <span class="page-link" onclick="showPage('lager')">🏪 Warehouse Overview →</span>
   </div>
-  <p id="merge-warn" class="hidden" style="font-size:11px;color:var(--orange);text-align:center;margin:0 0 8px">⚠️ If merge planned: merge now, then continue scanning</p>
+  <p id="merge-warn" class="hidden" style="font-size:11px;color:var(--orange);text-align:center;margin:0 0 8px"></p>
 </div>
 
 <!-- ═══════════════════ PAGE: TEILSUCHE ═══════════════════ -->
@@ -430,7 +439,7 @@
     <div id="qr-container" class="hidden" style="display:flex;justify-content:center;margin:16px 0"></div>
     <p id="qr-msg" style="font-size:14px;text-align:center;margin-top:8px;font-weight:600"></p>
     <p style="font-size:12px;color:var(--orange);margin-top:14px;line-height:1.6">
-      ⚠️ After sharing: please stop scanning. The receiving colleague continues alone until the end.
+      ℹ️ You can keep scanning after sharing. Show a new QR code at the end – only the difference is added. Do not start a new inventory in between.
     </p>
   </div>
 </div>
@@ -460,6 +469,10 @@
 <!-- ══════════════════════════════════════════
      AGE LEGEND MODAL
 ══════════════════════════════════════════ -->
+<div id="save-error" class="hidden" role="alert" style="position:fixed;left:0;right:0;bottom:0;z-index:9999;background:var(--red);color:#fff;padding:12px 16px;font-size:14px;font-weight:600;text-align:center">
+  ⚠️ Count could not be saved on this device. Do not close or reload the app – download the XLSX now.
+</div>
+
 <div class="modal-bg" id="age-modal" onclick="if(event.target===this)closeAgeModal()">
   <div class="modal">
     <div class="modal-title" style="margin-bottom:16px">Colors by Storage Duration</div>
@@ -601,9 +614,12 @@
 const MASTERLIST_URL  = 'data/masterlist.json';
 const SESSION_KEY     = 'inventur_v1';
 const WH_FILTER_KEY   = 'inventur_wh_filter';
-const BUILD           = 72;
+const BUILD           = 73;
 
 let whFilter = null; // null = all visible; Set<sub> = filtered
+
+// > 0 während Start, Datei-Laden oder Teilen → kein automatischer Update-Reload
+let _busy = 1; // Start zählt als busy, wird am Ende von INIT freigegeben
 
 // ── ANALYTICS ────────────────────────────────────────────────────────────────
 // Set this to your Google Apps Script Web App URL to enable tracking.
@@ -639,6 +655,10 @@ const S = {
   fdata:     null,   // ArrayBuffer of original xlsx
   fdataB64:  null,   // base64 of fdata (for localStorage)
   scanned:   {},     // {itemNr: count}
+  id:        null,   // Kennung dieser Zählung (für QR-Merge)
+  rev:       0,      // zählt bei jedem QR-Export hoch
+  parts:     {},     // eingelesene Zählungen anderer Handys: {id: [rev, {itemNr: count}]}
+  merged:    [],     // Fingerprints eingelesener QR-Codes im alten Format (bis Build 72)
 };
 
 // ── SCANNER ENGINE ────────────────────────────────────────────────────────────
@@ -655,6 +675,8 @@ let _backCams = [];
 const _camStored = localStorage.getItem('inventur_cam_idx');
 let _camIdx = _camStored !== null ? parseInt(_camStored, 10) : 0;
 const _restartScan = { main: null, ss: null };
+// Zähler je Scanner: jeder Start und jedes Schliessen macht laufende Starts ungültig
+const _scanGen = { main: 0, ss: 0, qr: 0 };
 
 // Format mapping: BarcodeDetector-Spec → zxing-wasm
 const ZX_FMT = { 'code_128': 'Code128', 'qr_code': 'QRCode' };
@@ -665,8 +687,11 @@ const ZX_FMT = { 'code_128': 'Code128', 'qr_code': 'QRCode' };
 //   wasm  (iOS Safari)      → zxing-wasm readBarcodes(imageData, {tryHarder, ...})
 // `accept(raw)` returns true for a valid hit → callback fires + loop ends.
 // False positives (kurze Kantenrauschen-Matches) werden verworfen, Loop läuft weiter.
-async function startScan(videoEl, formats, callback, accept) {
+// `isCurrent()` = false → Scanner wurde während des Kamerastarts geschlossen oder neu
+// gestartet: Stream freigeben und null zurückgeben (sonst läuft die Kamera unsichtbar weiter).
+async function startScan(videoEl, formats, callback, accept, isCurrent) {
   const eng = await window.scannerReady;
+  if (!isCurrent()) return null;
   const baseVideo = { width: { ideal: 1920 }, height: { ideal: 1080 } };
 
   // Schritt 1: Kamera-Liste ermitteln. enumerateDevices() liefert erst nach erteilter
@@ -688,6 +713,8 @@ async function startScan(videoEl, formats, callback, accept) {
     }
   }
 
+  if (!isCurrent()) return null;
+
   // Index absichern (falls localStorage-Wert aus einer Session mit anderem Phone stammt)
   if (_camIdx >= _backCams.length) _camIdx = 0;
 
@@ -706,6 +733,13 @@ async function startScan(videoEl, formats, callback, accept) {
       video: { ...baseVideo, facingMode: { ideal: 'environment' } }
     });
   }
+
+  // Nur den eigenen Stream lösen: das Video kann schon einem neueren Scan gehören
+  const release = () => {
+    stream.getTracks().forEach(t => t.stop());
+    if (videoEl.srcObject === stream) videoEl.srcObject = null;
+  };
+  if (!isCurrent()) { release(); return null; }
 
   const track = stream.getVideoTracks()[0];
   let caps = {};
@@ -727,6 +761,7 @@ async function startScan(videoEl, formats, callback, accept) {
       }
     }
   } catch (_) {}
+  if (!isCurrent()) { release(); return null; }
   // Diagnose: Engine + gewählte Kamera + Caps + Fokus-Status
   const settings = track.getSettings ? track.getSettings() : {};
   const capList = [];
@@ -746,7 +781,14 @@ async function startScan(videoEl, formats, callback, accept) {
   const el = document.getElementById('scan-debug');
   if (el) el.innerHTML = _dbgLog.join('<br>');
   videoEl.srcObject = stream;
-  await videoEl.play();
+  try {
+    await videoEl.play();
+  } catch (e) {
+    release();
+    if (!isCurrent()) return null; // play() bricht ab, wenn der Scanner geschlossen wurde
+    throw e;
+  }
+  if (!isCurrent()) { release(); return null; }
 
   let active = true;
   const hit = (raw) => {
@@ -803,8 +845,7 @@ async function startScan(videoEl, formats, callback, accept) {
     track,
     stop() {
       active = false;
-      stream.getTracks().forEach(t => t.stop());
-      videoEl.srcObject = null;
+      release();
     }
   };
 }
@@ -1046,6 +1087,10 @@ function ageClass(item, wh) {
         fname:    s.fname,
         fdataB64: s.fdataB64,
         scanned,
+        id:       s.id || newCountId(),
+        rev:      s.rev || 0,
+        parts:    s.parts || {},
+        merged:   s.merged || [],
       });
       if (S.fdataB64) {
         S.fdata = b64ToBuffer(S.fdataB64);
@@ -1077,7 +1122,7 @@ function ageClass(item, wh) {
       }
     } catch (e) { console.warn('Share target error:', e); }
   }
-})();
+})().finally(() => { _busy--; });
 
 // ── PAGE NAVIGATION ──────────────────────────────────────────────────────────
 function showPage(name) {
@@ -1175,11 +1220,11 @@ async function _loadXlsx(buf, filename, msg) {
 
     if (iItm < 0) throw new Error('Column "Item" not found – wrong file?');
 
-    S.inv = [];
+    const inv = [];
     for (let r = 1; r < raw.length; r++) {
       const itm = normItem(raw[r][iItm]);
       if (!itm) continue;
-      S.inv.push({
+      inv.push({
         tag:  String(raw[r][iTag] || '').trim(),
         item: itm,
         bez:  String(raw[r][iBez] || '').trim(),
@@ -1188,9 +1233,20 @@ async function _loadXlsx(buf, filename, msg) {
       });
     }
 
+    // Laufende Zählung nie stillschweigend überschreiben (z.B. via „Teilen“ aus der Mail-App)
+    const nCounted = Object.keys(S.scanned).length;
+    if (nCounted && !confirm(
+        `Loading "${filename}" will delete the current count (${nCounted} items, ${S.fname || 'unnamed'}). Continue?`)) {
+      if (msg) msg.textContent = '';
+      return;
+    }
+    S.inv = inv;
+
     // Extract warehouse from filename  "Inventory CHU.8678 Edubook.xlsx"
     const m = filename.match(/CHU\.\d+/i);
-    S.wh     = m ? m[0].toUpperCase() : null;
+    // Fallback bei umbenannter Datei: Spalte Subinventory, sofern eindeutig
+    const subs = [...new Set(inv.map(i => i.sub).filter(Boolean))];
+    S.wh     = m ? m[0].toUpperCase() : (subs.length === 1 ? subs[0].toUpperCase() : null);
     S.whName = filename
                  .replace(/^Inventory\s+/i, '')
                  .replace(/CHU\.\d+\s*/i, '')
@@ -1200,6 +1256,7 @@ async function _loadXlsx(buf, filename, msg) {
     S.fdata   = buf;
     S.fdataB64 = bufToB64(buf);
     S.scanned  = {};
+    resetMergeState();
 
     saveSession();
     showScanCard();
@@ -1238,7 +1295,12 @@ function updateUI() {
     : '';
 
   const infoEl = document.getElementById('inv-info-text');
-  if (infoEl) infoEl.textContent = S.wh ? `${S.wh}  ·  ${S.whName || ''}` : '—';
+  if (infoEl) {
+    infoEl.textContent = !S.wh
+      ? '⚠️ Warehouse not recognized (no CHU.nnnn in file name) – no stock comparison'
+      : `${S.wh}  ·  ${S.whName || ''}`
+        + (S.ml?._w && !S.ml._w[S.wh] ? '  ·  ⚠️ no stock data for this warehouse' : '');
+  }
 
   const subject = S.fname ? S.fname.replace(/\.xlsx?$/i, '') : '—';
   const subEl = document.getElementById('share-subject-normal');
@@ -1246,8 +1308,7 @@ function updateUI() {
   const siEl = document.getElementById('share-info-normal');
   if (siEl) siEl.classList.toggle('hidden', !S.fname);
 
-  document.getElementById('merge-warn')?.classList.toggle('hidden',
-    JSON.stringify(S.scanned).length < 4000);
+  updateMergeWarn();
 
   renderNormalFinish();
 }
@@ -1309,12 +1370,23 @@ async function toggleScan() {
 
   const startMain = async () => {
     if (scan1D) { scan1D.stop(); scan1D = null; }
-    scan1D = await startScan(
-      document.getElementById('video-main'),
-      ['code_128'],
-      (code) => handleCode(code),
-      isInventoryCode
-    );
+    const gen = ++_scanGen.main;
+    const isCurrent = () => gen === _scanGen.main;
+    let handle;
+    try {
+      handle = await startScan(
+        document.getElementById('video-main'),
+        ['code_128'],
+        (code) => handleCode(code),
+        isInventoryCode,
+        isCurrent
+      );
+    } catch (e) {
+      if (!isCurrent()) return; // inzwischen geschlossen → Fehler nicht mehr relevant
+      throw e;
+    }
+    if (!handle) return;
+    scan1D = handle;
     setupTrackControls(scan1D.track, 'main');
   };
   _restartScan.main = startMain;
@@ -1328,6 +1400,7 @@ async function toggleScan() {
 }
 
 function stopScan() {
+  _scanGen.main++;
   if (scan1D) { scan1D.stop(); scan1D = null; }
   hideTrackControls('main');
   document.getElementById('scan-modal').classList.remove('open');
@@ -1486,18 +1559,29 @@ async function startSearchScan() {
 
   const startSS = async () => {
     if (scanSS) { scanSS.stop(); scanSS = null; }
-    scanSS = await startScan(
-      document.getElementById('video-ss'),
-      ['code_128'],
-      (code) => {
-        closeSSModal();
-        playBeep();
-        if (soundOn && navigator.vibrate) navigator.vibrate(60);
-        document.getElementById('srch-inp').value = code;
-        doSearch();
-      },
-      isInventoryCode
-    );
+    const gen = ++_scanGen.ss;
+    const isCurrent = () => gen === _scanGen.ss;
+    let handle;
+    try {
+      handle = await startScan(
+        document.getElementById('video-ss'),
+        ['code_128'],
+        (code) => {
+          closeSSModal();
+          playBeep();
+          if (soundOn && navigator.vibrate) navigator.vibrate(60);
+          document.getElementById('srch-inp').value = code;
+          doSearch();
+        },
+        isInventoryCode,
+        isCurrent
+      );
+    } catch (e) {
+      if (!isCurrent()) return;
+      throw e;
+    }
+    if (!handle) return;
+    scanSS = handle;
     setupTrackControls(scanSS.track, 'ss');
   };
   _restartScan.ss = startSS;
@@ -1511,9 +1595,91 @@ async function startSearchScan() {
 }
 
 function closeSSModal() {
+  _scanGen.ss++;
   if (scanSS) { scanSS.stop(); scanSS = null; }
   hideTrackControls('ss');
   document.getElementById('ss-modal').classList.remove('open');
+}
+
+// ── QR MERGE ─────────────────────────────────────────────────────────────────
+// Jede Zählung hat eine Kennung. Der QR-Code enthält die eigene Zählung UND die bereits
+// eingelesenen, getrennt je Kennung. Beim Einlesen wird pro Kennung nur die Differenz zum
+// zuletzt bekannten Stand addiert → mehrfaches, gegenseitiges oder indirektes Mergen
+// (A→B→C→A) zählt nichts doppelt. S.scanned ist immer die Summe aller Teile.
+// Norm: 2953 (L) bzw. 2331 (M) bei QR-Version 40; qrcodejs scheitert an den letzten 3 Zeichen
+const QR_MAX   = 2950;
+const QR_MAX_M = 2328;
+
+function newCountId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join('');
+}
+
+function resetMergeState() {
+  S.id = newCountId();
+  S.rev = 0;
+  S.parts = {};
+  S.merged = [];
+}
+
+// Eigener Anteil = Summe − eingelesene Teile (negativ, wenn ein Total nach unten korrigiert wurde)
+function ownCounts() {
+  const own = { ...S.scanned };
+  for (const [, counts] of Object.values(S.parts)) {
+    for (const [item, qty] of Object.entries(counts)) own[item] = (own[item] || 0) - qty;
+  }
+  for (const k of Object.keys(own)) if (!own[k]) delete own[k];
+  return own;
+}
+
+// Präfix G2/R2 statt GZ/RAW: ältere Builds melden einen Fehler, statt falsch zu importieren
+async function buildMergePayload() {
+  const json = JSON.stringify({ ...S.parts, [S.id]: [S.rev, ownCounts()] });
+  try {
+    const cs     = new CompressionStream('gzip');
+    const writer = cs.writable.getWriter();
+    writer.write(new TextEncoder().encode(json));
+    writer.close();
+    return 'G2:' + bufToB64(await new Response(cs.readable).arrayBuffer());
+  } catch (_) {
+    return 'R2:' + btoa(unescape(encodeURIComponent(json)));
+  }
+}
+
+let _warnSeq = 0;
+async function updateMergeWarn() {
+  const seq  = ++_warnSeq;
+  const size = (await buildMergePayload()).length;
+  if (seq !== _warnSeq) return; // inzwischen neuer Stand
+  const el = document.getElementById('merge-warn');
+  el.classList.toggle('hidden', size < QR_MAX * 0.9);
+  el.textContent = size > QR_MAX
+    ? '⚠️ QR merge no longer possible: too many different items for one QR code.'
+    : `⚠️ QR code ${Math.floor(size / QR_MAX * 100)}% full. If you plan to merge, let your colleague scan it now – soon it will no longer work.`;
+}
+
+// Teile einlesen; liefert die Anzahl geänderter Artikel
+function mergeParts(parts) {
+  const entries = Object.entries(parts);
+  for (const [, p] of entries) {
+    if (!Array.isArray(p) || !Number.isInteger(p[0]) || !p[1] || typeof p[1] !== 'object'
+        || !Object.values(p[1]).every(Number.isInteger)) throw new Error('invalid data');
+  }
+  const changed = new Set();
+  for (const [id, [rev, counts]] of entries) {
+    if (id === S.id) continue;                          // eigene Zählung, via Kollege zurück
+    const [oldRev, old] = S.parts[id] || [-1, {}];
+    if (rev <= oldRev) continue;                        // Stand schon bekannt
+    for (const item of new Set([...Object.keys(old), ...Object.keys(counts)])) {
+      const diff = (counts[item] || 0) - (old[item] || 0);
+      if (!diff) continue;
+      S.scanned[item] = (S.scanned[item] || 0) + diff;
+      changed.add(item);
+    }
+    S.parts[id] = [rev, counts];
+  }
+  // Erst am Schluss bereinigen: Teile können sich gegenseitig ausgleichen
+  for (const item of changed) if (S.scanned[item] <= 0) delete S.scanned[item];
+  return changed.size;
 }
 
 // ── QR EXPORT ────────────────────────────────────────────────────────────────
@@ -1531,26 +1697,16 @@ async function showExportQR() {
     return;
   }
 
-  const json = JSON.stringify(S.scanned || {});
-  let payload;
-
-  try {
-    const cs     = new CompressionStream('gzip');
-    const writer = cs.writable.getWriter();
-    writer.write(new TextEncoder().encode(json));
-    writer.close();
-    const compressed = await new Response(cs.readable).arrayBuffer();
-    payload = 'GZ:' + bufToB64(compressed);
-  } catch (_) {
-    payload = 'RAW:' + btoa(unescape(encodeURIComponent(json)));
-  }
-
+  S.rev++;
+  saveSession();
+  const payload = await buildMergePayload();
   const size   = payload.length;
   const nItems = Object.keys(S.scanned || {}).length;
 
-  if (size > 2953) {
+  const level = size <= QR_MAX_M ? QRCode.CorrectLevel.M : QRCode.CorrectLevel.L;
+  if (size > QR_MAX) {
     msg.style.color = 'var(--red)';
-    msg.textContent = `Too large (${size} chars, max. 2953) – share file instead.`;
+    msg.textContent = `Too many different items for one QR code (${size} of max. ${QR_MAX} chars). Merge not possible – your count is safe, export it as XLSX.`;
     return;
   }
 
@@ -1560,7 +1716,7 @@ async function showExportQR() {
       text:         payload,
       width:        qrSize,
       height:       qrSize,
-      correctLevel: QRCode.CorrectLevel.M,
+      correctLevel: level,
     });
     container.classList.remove('hidden');
     msg.style.color = 'var(--muted)';
@@ -1575,6 +1731,8 @@ async function showExportQR() {
 async function startQRImport() {
   const modal = document.getElementById('qr-modal');
   modal.classList.add('open');
+  const gen = ++_scanGen.qr;
+  const isCurrent = () => gen === _scanGen.qr;
 
   try {
     scanQR = await startScan(
@@ -1583,9 +1741,12 @@ async function startQRImport() {
       async (text) => {
         closeQRModal();
         await mergeQRPayload(text);
-      }
-    );
+      },
+      null,
+      isCurrent
+    ) || scanQR;
   } catch (e) {
+    if (!isCurrent()) return;
     alert('Camera error: ' + e.message);
     modal.classList.remove('open');
   }
@@ -1594,25 +1755,44 @@ async function startQRImport() {
 async function mergeQRPayload(text) {
   try {
     let jsonStr;
-    if (text.startsWith('GZ:')) {
+    if (/^(GZ|G2):/.test(text)) {
       const bytes = b64ToBuffer(text.slice(3));
       const ds    = new DecompressionStream('gzip');
       const w     = ds.writable.getWriter();
       w.write(new Uint8Array(bytes)); w.close();
       jsonStr = await new Response(ds.readable).text();
-    } else if (text.startsWith('RAW:')) {
-      jsonStr = decodeURIComponent(escape(atob(text.slice(4))));
+    } else if (/^(RAW|R2):/.test(text)) {
+      jsonStr = decodeURIComponent(escape(atob(text.slice(text.indexOf(':') + 1))));
     } else {
       jsonStr = text;
     }
 
     const imported = JSON.parse(jsonStr);
+
+    if (/^[GR]2:/.test(text)) {
+      const changed = mergeParts(imported);
+      saveSession();
+      updateUI();
+      track('merge_done', { v: changed });
+      alert(changed ? `${changed} items updated from colleague!` : 'Already up to date – nothing added.');
+      return;
+    }
+
+    // Altes Format (Kollege noch auf Build ≤ 72), ohne Kennung:
+    // Derselbe QR-Code nochmals eingelesen → sonst wäre die Zählung des Kollegen doppelt drin
+    const canon = JSON.stringify(Object.entries(imported).sort(([a], [b]) => a < b ? -1 : 1));
+    const hash  = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canon));
+    const fp    = bufToB64(hash);
+    if (S.merged.includes(fp) && !confirm(
+        'This QR code has already been merged. Adding it again will count all its items twice. Add anyway?')) return;
+
     let n = 0;
     for (const [item, qty] of Object.entries(imported)) {
       const key = normItem(item);
       S.scanned[key] = (S.scanned[key] || 0) + qty;
       n++;
     }
+    if (!S.merged.includes(fp)) S.merged.push(fp);
     saveSession();
     updateUI();
     track('merge_done', { v: n });
@@ -1623,6 +1803,7 @@ async function mergeQRPayload(text) {
 }
 
 function closeQRModal() {
+  _scanGen.qr++;
   if (scanQR) { scanQR.stop(); scanQR = null; }
   document.getElementById('qr-modal').classList.remove('open');
 }
@@ -1942,10 +2123,13 @@ async function _buildFilledXlsx() {
 
   if (iGez < 0) throw new Error('"Gezählt" column not found.');
 
+  // Steht ein Artikel in mehreren Zeilen, kommt die Menge nur in die erste (Summe bleibt korrekt)
+  const written = new Set();
   for (let r = 1; r < raw.length; r++) {
     const itm = normItem(raw[r][iItm]);
     if (!itm) continue;
-    const count = S.scanned[itm] || 0;
+    const count = written.has(itm) ? 0 : (S.scanned[itm] || 0);
+    written.add(itm);
     ws[XLSX.utils.encode_cell({ r, c: iGez })] = { t: 'n', v: count };
     if (iBez >= 0) {
       const bez = S.ml?.i?.[itm]?.n || String(raw[r][iBez] || '');
@@ -1980,6 +2164,7 @@ async function downloadXLSX() {
 
 // ── SHARE XLSX ────────────────────────────────────────────────────────────────
 async function shareXLSX() {
+  _busy++;
   navigator.clipboard?.writeText('servicematerialscontrolling@canon.ch').catch(() => {});
   track('inv_exported', { wh: S.wh || '', v: Object.keys(S.scanned).length });
   try {
@@ -1999,6 +2184,8 @@ async function shareXLSX() {
     }
   } catch (e) {
     if (e.name !== 'AbortError') alert('Error: ' + e.message);
+  } finally {
+    _busy--;
   }
 }
 
@@ -2008,7 +2195,9 @@ function resetSession() {
   stopScan();
   S.inv = S.fdata = S.fdataB64 = S.fname = S.wh = S.whName = null;
   S.scanned = {};
+  resetMergeState();
   localStorage.removeItem(SESSION_KEY);
+  showSaveError(false);
   document.getElementById('load-card').classList.remove('hidden');
   document.getElementById('scan-card').classList.add('hidden');
   document.getElementById('merge-link').style.display = 'none';
@@ -2025,8 +2214,23 @@ function saveSession() {
       fname:    S.fname,
       fdataB64: S.fdataB64,
       scanned:  S.scanned,
+      id:       S.id,
+      rev:      S.rev,
+      parts:    S.parts,
+      merged:   S.merged,
     }));
-  } catch (_) {}
+    showSaveError(false);
+  } catch (e) {
+    console.error('session save failed:', e);
+    showSaveError(true);
+  }
+}
+
+// Bleibt sichtbar bis wieder erfolgreich gespeichert wurde
+let _saveFailed = false;
+function showSaveError(on) {
+  _saveFailed = on;
+  document.getElementById('save-error').classList.toggle('hidden', !on);
 }
 
 // ── UTILS ─────────────────────────────────────────────────────────────────────
@@ -2048,7 +2252,18 @@ function b64ToBuffer(b64) {
 // ── SERVICE WORKER ────────────────────────────────────────────────────────────
 // Neuer SW aktiviert sich automatisch (skipWaiting im Install-Handler).
 // controllerchange → Seite neu laden, Session bleibt via localStorage erhalten.
+// Der Reload wartet, bis kein Dialog offen ist, kein Feld bearbeitet wird und alles gespeichert ist.
 let swRefreshing = false;
+
+function reloadWhenIdle() {
+  const editing = document.activeElement?.matches('input:not([type=checkbox]), textarea');
+  const qrShown = !document.getElementById('qr-container').classList.contains('hidden');
+  if (_busy > 0 || _saveFailed || editing || qrShown || document.querySelector('.modal-bg.open')) {
+    setTimeout(reloadWhenIdle, 1000);
+    return;
+  }
+  location.reload();
+}
 
 let swRegistration = null;
 
@@ -2064,7 +2279,7 @@ if ('serviceWorker' in navigator) {
     .catch(e => console.warn('SW registration failed:', e));
 
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!swRefreshing) { swRefreshing = true; location.reload(); }
+    if (!swRefreshing) { swRefreshing = true; reloadWhenIdle(); }
   });
 }
 
