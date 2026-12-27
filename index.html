@@ -614,7 +614,7 @@
 const MASTERLIST_URL  = 'data/masterlist.json';
 const SESSION_KEY     = 'inventur_v1';
 const WH_FILTER_KEY   = 'inventur_wh_filter';
-const BUILD           = 73;
+const BUILD           = 74;
 
 let whFilter = null; // null = all visible; Set<sub> = filtered
 
@@ -679,7 +679,9 @@ const _restartScan = { main: null, ss: null };
 const _scanGen = { main: 0, ss: 0, qr: 0 };
 
 // Format mapping: BarcodeDetector-Spec → zxing-wasm
-const ZX_FMT = { 'code_128': 'Code128', 'qr_code': 'QRCode' };
+const ZX_FMT = { 'code_128': 'Code128', 'code_39': 'Code39', 'qr_code': 'QRCode' };
+// Teile-Etiketten: meist Code 128, ältere/orange Etiketten Code 39
+const PART_FORMATS = ['code_128', 'code_39'];
 
 // Start a scan loop on a video element.
 // Two engines, gleiche Signatur:
@@ -803,7 +805,8 @@ async function startScan(videoEl, formats, callback, accept, isCurrent) {
       if (!active) return;
       try {
         const found = await detector.detect(videoEl);
-        if (active && found.length > 0 && hit(found[0].rawValue)) return;
+        // Alle Treffer prüfen: Etiketten können mehrere Barcodes tragen (z.B. Herkunft "CH")
+        if (active && found.some(f => hit(f.rawValue))) return;
       } catch (_) {}
       if (active) requestAnimationFrame(tick);
     })();
@@ -814,26 +817,31 @@ async function startScan(videoEl, formats, callback, accept, isCurrent) {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     const MAX_EDGE = 1280;
+    let squash = false;
     const opts = {
       formats: zFormats,
       tryHarder: true,
       tryRotate: true,
       tryInvert: true,
       tryDownscale: true,
-      maxNumberOfSymbols: 1,
+      maxNumberOfSymbols: 4, // Etiketten können mehrere Barcodes tragen
     };
     (async function tick() {
       if (!active) return;
       try {
         const vw = videoEl.videoWidth, vh = videoEl.videoHeight;
         if (vw > 0 && vh > 0) {
+          // Jedes 2. Bild: volle Breite, Höhe auf 1/4 gestaucht. Mittelt Druckfehler entlang
+          // der Balken weg → hilft bei blassen/gesprenkelten Strichcodes (nicht bei QR).
+          squash = !squash && !formats.includes('qr_code');
           const scale = Math.min(1, MAX_EDGE / Math.max(vw, vh));
-          canvas.width  = Math.round(vw * scale);
-          canvas.height = Math.round(vh * scale);
+          canvas.width  = squash ? vw : Math.round(vw * scale);
+          canvas.height = squash ? Math.round(vh / 4) : Math.round(vh * scale);
+          ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
           const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
           const results = await eng.readBarcodes(img, opts);
-          if (active && results.length > 0 && hit(results[0].text)) return;
+          if (active && results.some(r => hit(r.text))) return;
         }
       } catch (_) {}
       // ~13 Hz drosseln — tryHarder ist CPU-intensiv, Akku schonen
@@ -1376,7 +1384,7 @@ async function toggleScan() {
     try {
       handle = await startScan(
         document.getElementById('video-main'),
-        ['code_128'],
+        PART_FORMATS,
         (code) => handleCode(code),
         isInventoryCode,
         isCurrent
@@ -1565,7 +1573,7 @@ async function startSearchScan() {
     try {
       handle = await startScan(
         document.getElementById('video-ss'),
-        ['code_128'],
+        PART_FORMATS,
         (code) => {
           closeSSModal();
           playBeep();

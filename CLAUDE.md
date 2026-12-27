@@ -91,8 +91,9 @@ Alle werden vom SW gecacht (best-effort). Transitive Deps des zxing-wasm
 ### Scanner-Engine-Details
 - Auf iOS: eigener Tick-Loop (~13 Hz) zeichnet jedes Tick das Video-Frame auf ein
   Canvas (max. 1280-px-Kante) und ruft `readBarcodes(imgData, {tryHarder, tryRotate,
-  tryInvert, tryDownscale, maxNumberOfSymbols: 1})`. `tryHarder` ist CPU-intensiv,
+  tryInvert, tryDownscale, maxNumberOfSymbols: 4})`. `tryHarder` ist CPU-intensiv,
   deshalb gedrosselt.
+  Jedes zweite Bild wird vertikal auf 1/4 gestaucht (Build 74), das mittelt Druckfehler in den Balken weg.
 - False-Positives aus `tryHarder` (z.B. 2-Zeichen-Geistermatches aus Kantenrauschen)
   werden vom `isInventoryCode`-Filter in der Scan-Loop abgefangen — Loop läuft weiter
   statt sich zu beenden (Regression-Schutz, Build 63).
@@ -113,6 +114,8 @@ Alle werden vom SW gecacht (best-effort). Transitive Deps des zxing-wasm
 ## Barcode-Filter
 
 Nur **7- oder 10-stellige Zahlen** werden akzeptiert: `/^(\d{7}|\d{10})$/`
+Gelesene Barcode-Typen: Code 128 und Code 39 (`PART_FORMATS`, seit Build 74). Pro Bild werden alle
+Treffer geprüft, weil Etiketten mehrere Barcodes tragen können (z.B. Teilenummer + Herkunft "CH").
 Gilt für Hauptscanner, Suchscanner und manuelle Eingabe.
 
 Doppelscan-Schutz: gleicher Code innerhalb 2500ms wird ignoriert.
