@@ -300,6 +300,8 @@
     .btn-sound        { background: var(--green); color: #fff; border: none; }
     .btn-sound.off    { background: #fff; color: var(--muted); border: 2px solid var(--border); }
 
+    .btn:disabled { opacity: .45; cursor: default; }
+
     /* ── NORMAL / EXPERT MODE LAYOUT ── */
     /* beide Modi nutzen dasselbe Layout auf der Hauptseite */
 
@@ -329,14 +331,31 @@
 
   <!-- LOAD CARD (shown when no file loaded) -->
   <div class="card" id="load-card">
-    <h2>Load Inventory File</h2>
-    <p style="font-size:13px;color:var(--muted);margin-bottom:14px">
-      Open "Inventory CHU.xxxx CustomerName.xlsx" from email.
+    <h2>Start Inventory</h2>
+
+    <h3 style="font-size:15px;margin:14px 0 4px">📋 Planned</h3>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:10px">
+      You received a list from the back office ("Inventory CHU.xxxx CustomerName.xlsx").
     </p>
     <button class="btn btn-primary" onclick="document.getElementById('file-inp').click()">
-      📂 Open XLSX from Email
+      📂 Open Back Office List
     </button>
     <input type="file" id="file-inp" accept=".xlsx,.xls" class="hidden" onchange="onFileLoad(this)">
+
+    <hr class="divider">
+
+    <h3 style="font-size:15px;margin:0 0 4px">⚡ Spontaneous</h3>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:10px">
+      No list needed. Select your warehouse and start counting.
+      <span id="spont-stand"></span>
+    </p>
+    <select id="spont-select" aria-label="Warehouse" onchange="document.getElementById('btn-spont').disabled = !this.value"
+            style="width:100%;padding:12px;font-size:16px;border:1.5px solid var(--border);border-radius:10px;background:#fff;margin-bottom:10px">
+      <option value="">Loading warehouses …</option>
+    </select>
+    <button class="btn btn-primary" id="btn-spont" onclick="startSpontaneous()" disabled>
+      ⚡ Start Without List
+    </button>
     <p id="load-msg" style="font-size:13px;color:var(--muted);margin-top:10px"></p>
   </div>
 
@@ -614,7 +633,7 @@
 const MASTERLIST_URL  = 'data/masterlist.json';
 const SESSION_KEY     = 'inventur_v1';
 const WH_FILTER_KEY   = 'inventur_wh_filter';
-const BUILD           = 76;
+const BUILD           = 77;
 
 let whFilter = null; // null = all visible; Set<sub> = filtered
 
@@ -1150,6 +1169,7 @@ function ageClass(item, wh) {
     if (changed) localStorage.setItem(WH_FILTER_KEY, JSON.stringify([...whFilter]));
   }
   initLager();
+  initSpontaneous();
 
   // Restore session
   try {
@@ -1233,6 +1253,54 @@ function initLager() {
     opt.textContent = name + ' (' + sub + ')';
     sel.appendChild(opt);
   }
+}
+
+// Auswahl für spontane Inventur: nur Techniker- und Kundenlager (CHU.nnnn)
+const SPONT_WH_KEY = 'inventur_spont_wh';
+function initSpontaneous() {
+  const sel = document.getElementById('spont-select');
+  if (!S.ml?._w) {
+    sel.innerHTML = '<option value="">Warehouse data not available – check internet</option>';
+    return;
+  }
+  const last = localStorage.getItem(SPONT_WH_KEY);
+  sel.innerHTML = '<option value="">— Select Warehouse —</option>';
+  const entries = Object.entries(S.ml._w)
+    .filter(([sub]) => /^CHU\.\d{4}$/.test(sub))
+    .sort((a, b) => a[1].localeCompare(b[1]));
+  for (const [sub, name] of entries) {
+    const opt = document.createElement('option');
+    opt.value = sub;
+    opt.textContent = name + ' (' + sub + ')';
+    opt.selected = sub === last; // Techniker zählen meist dasselbe Lager
+    sel.appendChild(opt);
+  }
+  document.getElementById('btn-spont').disabled = !sel.value;
+  if (S.ml._stand) document.getElementById('spont-stand').textContent = `Stock data as of ${S.ml._stand}.`;
+}
+
+// Spontane Inventur: Liste aus der Masterlist erzeugen (Artikel mit Bestand), im selben Format wie
+// die Backoffice-Liste → Zählen, Merge und Export laufen danach identisch. Tag bleibt leer.
+async function startSpontaneous() {
+  const wh = document.getElementById('spont-select').value;
+  if (!wh || !S.ml?.i) return;
+  const msg  = document.getElementById('load-msg');
+  if (typeof XLSX === 'undefined') {
+    msg.textContent = 'Error: Excel library not loaded – check internet and reload page.';
+    return;
+  }
+  const rows = Object.entries(S.ml.i)
+    .filter(([, e]) => e.l?.[wh]?.qoh > 0)
+    .sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))
+    .map(([item, e]) => ['', /^\d+$/.test(item) ? Number(item) : item, e.n, wh, null]);
+  const ws = XLSX.utils.aoa_to_sheet([['Tag', 'Item', 'Bezeichnung', 'Subinventory', 'Gezählt'], ...rows]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Inventory');
+  const name = S.ml._w[wh].replace(/[\\/:*?"<>|]+/g, ' ').trim();
+  const date = new Date().toLocaleDateString('sv-SE'); // JJJJ-MM-TT, lokale Zeit
+  localStorage.setItem(SPONT_WH_KEY, wh);
+  await _loadXlsx(XLSX.write(wb, { bookType: 'xlsx', type: 'array' }),
+    `Inventory ${wh} ${name} ${date} spontaneous.xlsx`, msg);
 }
 
 function showLager() {
@@ -1950,132 +2018,6 @@ function whFilterAll()  { document.querySelectorAll('#wh-filter-list input[type=
 function whFilterNone() { document.querySelectorAll('#wh-filter-list input[type=checkbox]').forEach(cb => cb.checked = false); }
 
 // ── FINISH TAB ────────────────────────────────────────────────────────────────
-function renderFinish() {
-  const div = document.getElementById('finish-body');
-  if (!S.inv) {
-    div.innerHTML = '<p style="color:var(--muted)">No inventory loaded.</p>';
-    return;
-  }
-
-  // Jedes Teil: Soll = QOH aus Masterlist (Fallback: 1), Deficit = max(0, Soll − Gezählt)
-  const extra = Object.entries(S.scanned)
-                  .filter(([k]) => !S.inv.find(i => i.item === k));
-
-  const scannedStk = Object.values(S.scanned).reduce((s, v) => s + v, 0);
-  let totalDeficit = 0;
-  const missingItems = [];
-  const overItems   = [];
-
-  for (const i of S.inv) {
-    const sc     = S.scanned[i.item] || 0;
-    const qoh    = S.ml?.i?.[i.item]?.l?.[S.wh]?.qoh ?? null;
-    const target = qoh !== null ? qoh : 1;
-    const deficit = Math.max(0, target - sc);
-    if (deficit > 0) {
-      totalDeficit += deficit;
-      missingItems.push({ ...i, sc, qoh, deficit });
-    } else if (qoh !== null && sc > qoh) {
-      overItems.push({ ...i, sc, qoh, excess: sc - qoh });
-    }
-  }
-
-  const extraStk = extra.reduce((s, [, v]) => s + v, 0);
-
-  const missRows = missingItems.map(i => {
-    const defCell = expertMode
-      ? (i.qoh !== null
-          ? `<td style="text-align:center;font-weight:700;color:var(--red)">${i.deficit}</td>`
-          : `<td style="text-align:center;color:var(--muted)">—</td>`)
-      : '';
-    const scText = i.sc > 0 ? ` <span style="color:var(--orange);font-size:11px">(${i.sc} cnt.)</span>` : '';
-    return `<tr class="${ageClass(i.item, S.wh)}"><td>${i.item}${scText}</td><td style="font-size:12px">${i.bez}</td>${defCell}</tr>`;
-  }).join('');
-
-  const xtraRows = extra.map(([k, v]) => {
-    const bez = S.ml?.i?.[k]?.n || '';
-    return `<tr class="${ageClass(k, S.wh)}"><td>${k}</td><td style="font-size:12px">${bez}</td><td style="text-align:center">${v}</td></tr>`;
-  }).join('');
-
-  const overRows = overItems.map(i =>
-    `<tr class="${ageClass(i.item, S.wh)}"><td>${i.item}</td><td style="font-size:12px">${i.bez}</td><td style="text-align:center">${i.qoh}</td><td style="text-align:center;font-weight:700;color:var(--blue)">${i.sc}</td><td style="text-align:center;font-weight:700;color:var(--orange)">${i.excess}</td></tr>`
-  ).join('');
-
-  // Gezählte Artikel: alle gescannten Positionen (Inventur + Extra), editierbar
-  const inpStyle = 'width:58px;text-align:center;border:1px solid var(--border);border-radius:6px;padding:2px 4px;font-size:14px';
-  const scannedRows = [
-    ...S.inv
-      .filter(i => (S.scanned[i.item] || 0) > 0)
-      .map(i => ({
-        item: i.item,
-        bez:  i.bez || S.ml?.i?.[i.item]?.n || '',
-        qoh:  S.ml?.i?.[i.item]?.l?.[S.wh]?.qoh ?? null,
-        sc:   S.scanned[i.item],
-      })),
-    ...extra.map(([k, v]) => ({
-      item: k,
-      bez:  S.ml?.i?.[k]?.n || '',
-      qoh:  null,
-      sc:   v,
-    })),
-  ].map(i => {
-    const qohCell = expertMode
-      ? (i.qoh !== null
-          ? `<td style="text-align:center">${i.qoh}</td>`
-          : `<td style="text-align:center;color:var(--muted)">—</td>`)
-      : '';
-    return `<tr class="${ageClass(i.item, S.wh)}">
-      <td>${i.item}</td>
-      <td style="font-size:12px">${i.bez}</td>
-      ${qohCell}
-      <td style="text-align:center"><input type="number" min="0" value="${i.sc}" style="${inpStyle}" onchange="updateScanned('${i.item}',this.value)"></td>
-    </tr>`;
-  }).join('');
-
-  div.innerHTML = `
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px;text-align:center">
-      <div><div style="font-size:28px;font-weight:800;color:var(--green)">${scannedStk}</div><div style="font-size:11px;color:var(--muted)">Counted</div></div>
-      <div><div style="font-size:28px;font-weight:800;color:var(--red)">${totalDeficit}</div><div style="font-size:11px;color:var(--muted)">Missing</div></div>
-      <div><div style="font-size:28px;font-weight:800;color:var(--orange)">${extraStk}</div><div style="font-size:11px;color:var(--muted)">Extra</div></div>
-    </div>
-
-    ${scannedRows ? `
-    <details style="margin-top:8px">
-      <summary style="font-weight:600;color:var(--green)">Counted Items (${Object.keys(S.scanned).length} pos.)</summary>
-      <table class="rtable" style="margin-top:8px">
-        <thead><tr><th>Item No.</th><th>Description</th>${expertMode ? '<th style="text-align:center">QOH</th>' : ''}<th style="text-align:center">Counted</th></tr></thead>
-        <tbody>${scannedRows}</tbody>
-      </table>
-    </details>` : ''}
-
-    ${missingItems.length ? `
-    <details style="margin-top:8px">
-      <summary style="font-weight:600;color:var(--red)">Missing Items (${missingItems.length} pos. · ${totalDeficit} units)</summary>
-      <table class="rtable" style="margin-top:8px">
-        <thead><tr><th>Item No.</th><th>Description</th>${expertMode ? '<th style="text-align:center">still missing</th>' : ''}</tr></thead>
-        <tbody>${missRows}</tbody>
-      </table>
-    </details>` : ''}
-
-    ${expertMode && overItems.length ? `
-    <details style="margin-top:8px">
-      <summary style="font-weight:600;color:var(--blue)">Overstock (${overItems.length} pos.)</summary>
-      <table class="rtable" style="margin-top:8px">
-        <thead><tr><th>Item No.</th><th>Description</th><th style="text-align:center">QOH</th><th style="text-align:center">Counted</th><th style="text-align:center">Excess</th></tr></thead>
-        <tbody>${overRows}</tbody>
-      </table>
-    </details>` : ''}
-
-    ${extra.length ? `
-    <details style="margin-top:8px">
-      <summary style="font-weight:600;color:var(--orange)">Extra Items (${extra.length} pos. · ${extraStk} units)</summary>
-      <table class="rtable" style="margin-top:8px">
-        <thead><tr><th>Item No.</th><th>Description</th><th>Qty</th></tr></thead>
-        <tbody>${xtraRows}</tbody>
-      </table>
-    </details>` : ''}
-  `;
-}
-
 function renderNormalFinish() {
   const div = document.getElementById('normal-finish-body');
   if (!div || !S.inv) { if (div) div.innerHTML = ''; return; }

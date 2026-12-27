@@ -144,6 +144,16 @@ Expert-only Elemente:
 
 ---
 
+## Inventur starten: geplant oder spontan (Build 77)
+
+- **Geplant:** Techniker öffnet die XLSX vom Backoffice (`onFileLoad`).
+- **Spontan:** Techniker wählt sein Lager (`startSpontaneous`), die App erzeugt aus der Masterlist eine
+  Liste aller Artikel mit QOH > 0 im selben Spaltenformat und lädt sie über `_loadXlsx`. Danach ist
+  alles identisch. `Tag` bleibt leer, der Dateiname endet auf `spontaneous.xlsx`.
+  Zur Auswahl stehen nur Techniker-/Kundenlager (`CHU.nnnn`), in CHC/CHD/CHU.100 gibt es keine Inventuren.
+
+---
+
 ## Merge-Funktion (QR-Code)
 
 Person A zeigt QR-Code (`showExportQR`), Person B scannt ihn (`startQRImport`).
