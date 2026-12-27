@@ -21,7 +21,7 @@ The app also works without installation directly in the browser.
 ## How to use
 
 The bar at the bottom switches between the three areas: **Search**, **Warehouses** and **Inventory**.
-The app reopens where you left off. An orange dot on **Inventory** means a count is in progress.
+The app reopens where you left off.
 
 ### 1. Start an inventory
 

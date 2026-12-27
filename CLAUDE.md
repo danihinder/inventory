@@ -170,7 +170,7 @@ die Alltagsfunktion, die Inventur kommt nur einmal pro Jahr und Lager vor.
 - Tippen in der Leiste erzeugt **keinen** Verlaufseintrag. Eine Ebene tiefer gehen nur über `openView()` (pushState),
   dann funktionieren Android-Zurück und der Zurück-Link (`_back`). Zurück schliesst zuerst einen offenen Dialog;
   neue Dialoge dafür in `MODAL_CLOSE` eintragen.
-- Orange Punkt an „Inventory“ = Inventur geladen.
+- Bewusst kein Hinweis-Punkt für eine geladene Inventur (Build 85): erledigte Inventuren bleiben oft einfach stehen.
 - Kein `viewport-fit=cover`: iOS zeigte damit oben einen weissen Schleier und eine höhere Titelzeile (nur Build 83).
 - Blasse Farben nach Lagerdauer (`age-*`) sind so gewollt, nicht ändern.
 

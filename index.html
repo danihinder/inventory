@@ -98,11 +98,7 @@
       width: 24px; height: 24px; fill: none; stroke: currentColor;
       stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
     }
-    .nav-ico { position: relative; height: 24px; }
-    .nav-dot {
-      position: absolute; top: -3px; right: -7px; width: 12px; height: 12px;
-      border-radius: 50%; background: var(--orange); border: 2px solid #fff;
-    }
+    .nav-ico { height: 24px; }
     .back-link {
       color: var(--blue); font-weight: 600; cursor: pointer;
       font-size: 15px; display: inline-block; padding: 4px 0 14px;
@@ -544,7 +540,7 @@
     <span class="nav-ico"><svg viewBox="0 0 24 24"><path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-9h10v9M7 16.5h10"/></svg></span>Warehouses
   </button>
   <button data-page="inv" onclick="onNavTap('inv')">
-    <span class="nav-ico"><svg viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 4.5V3h6v1.5M9 13l2.2 2.2L15.5 11"/></svg><span class="nav-dot hidden" id="nav-dot" role="img" aria-label="count in progress"></span></span>Inventory
+    <span class="nav-ico"><svg viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 4.5V3h6v1.5M9 13l2.2 2.2L15.5 11"/></svg></span>Inventory
   </button>
 </nav>
 
@@ -710,7 +706,7 @@
 const MASTERLIST_URL  = 'data/masterlist.json';
 const SESSION_KEY     = 'inventur_v1';
 const WH_FILTER_KEY   = 'inventur_wh_filter';
-const BUILD           = 84;
+const BUILD           = 85;
 
 let whFilter = null; // null = all visible; Set<sub> = filtered
 
@@ -1623,7 +1619,6 @@ async function _loadXlsx(buf, filename, msg) {
 function showScanCard() {
   document.getElementById('load-card').classList.add('hidden');
   document.getElementById('scan-card').classList.remove('hidden');
-  document.getElementById('nav-dot').classList.remove('hidden');
 }
 
 // ── UI UPDATE ────────────────────────────────────────────────────────────────
@@ -2591,7 +2586,6 @@ function resetSession() {
   showSaveError(false);
   document.getElementById('load-card').classList.remove('hidden');
   document.getElementById('scan-card').classList.add('hidden');
-  document.getElementById('nav-dot').classList.add('hidden');
   showPage('inv');
 }
 
