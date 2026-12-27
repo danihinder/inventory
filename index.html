@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
   <meta name="theme-color" content="#1a56db">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -67,7 +67,7 @@
     header {
       background: var(--blue);
       color: #fff;
-      padding: calc(9px + env(safe-area-inset-top, 0px)) 16px 9px;
+      padding: 9px 16px;
       text-align: center;
       position: sticky;
       top: 0;
@@ -710,7 +710,7 @@
 const MASTERLIST_URL  = 'data/masterlist.json';
 const SESSION_KEY     = 'inventur_v1';
 const WH_FILTER_KEY   = 'inventur_wh_filter';
-const BUILD           = 83;
+const BUILD           = 84;
 
 let whFilter = null; // null = all visible; Set<sub> = filtered
 

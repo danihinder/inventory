@@ -171,6 +171,7 @@ die Alltagsfunktion, die Inventur kommt nur einmal pro Jahr und Lager vor.
   dann funktionieren Android-Zurück und der Zurück-Link (`_back`). Zurück schliesst zuerst einen offenen Dialog;
   neue Dialoge dafür in `MODAL_CLOSE` eintragen.
 - Orange Punkt an „Inventory“ = Inventur geladen.
+- Kein `viewport-fit=cover`: iOS zeigte damit oben einen weissen Schleier und eine höhere Titelzeile (nur Build 83).
 - Blasse Farben nach Lagerdauer (`age-*`) sind so gewollt, nicht ändern.
 
 ---
