@@ -125,6 +125,8 @@
       -webkit-tap-highlight-color: transparent;
     }
     .btn + .btn { margin-top: 10px; }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .btn-row .btn { margin-top: 0; } /* nebeneinander: gleich gross */
     .btn-primary { background: var(--blue);   color: #fff; }
     .btn-success { background: var(--green);  color: #fff; }
     .btn-danger  { background: var(--red);    color: #fff; }
@@ -189,6 +191,7 @@
       display: flex; align-items: center; gap: 10px;
       margin-top: 8px; padding: 0 4px;
     }
+    .zoom-row[hidden] { display: none; } /* Kamera ohne Zoom */
     .zoom-row span { font-size: 16px; }
     .zoom-row input[type=range] { flex: 1; }
     #scan-hint {
@@ -359,6 +362,7 @@
 
     /* ── NORMAL / EXPERT MODE LAYOUT ── */
     /* beide Modi nutzen dasselbe Layout auf der Hauptseite */
+    body:not(.expert-mode) #scan-debug { display: none; } /* Technik-Anzeige im Scanner */
 
     /* ── KLICKBARE TABELLENZEILEN ── */
     .row-link { cursor: pointer; }
@@ -587,7 +591,7 @@
 <div class="modal-bg" id="wh-filter-modal" onclick="if(event.target===this)closeWhFilter()">
   <div class="modal">
     <div class="modal-title" style="margin-bottom:12px">Warehouse Filter</div>
-    <div style="display:flex;gap:8px;margin-bottom:12px">
+    <div class="btn-row" style="margin-bottom:12px">
       <button class="btn btn-outline btn-sm" onclick="whFilterAll()">Select All</button>
       <button class="btn btn-outline btn-sm" onclick="whFilterNone()">Deselect All</button>
     </div>
@@ -653,7 +657,7 @@
       Hold barcode in the center of the frame …
     </p>
     <div id="scan-debug" style="font-family:monospace;font-size:11px;background:#111;color:#0f0;padding:5px 8px;border-radius:6px;margin:2px 0 4px;min-height:18px;line-height:1.5"></div>
-    <div style="display:flex;gap:8px;margin-top:4px">
+    <div class="btn-row" style="margin-top:4px">
       <button class="btn btn-sm btn-sound" id="btn-sound-main" onclick="toggleSound()" style="flex:1">🔔 Sound</button>
       <button class="btn btn-outline btn-sm" style="flex:1" onclick="stopScan()">⏹ Stop</button>
     </div>
@@ -688,7 +692,7 @@
     <p id="ss-hint" style="text-align:center;color:var(--muted);font-size:13px;padding:10px 0 4px">
       Hold barcode in the center of the frame …
     </p>
-    <div style="display:flex;gap:8px;margin-top:4px">
+    <div class="btn-row" style="margin-top:4px">
       <button class="btn btn-sm btn-sound" id="btn-sound-ss" onclick="toggleSound()" style="flex:1">🔔 Sound</button>
       <button class="btn btn-outline btn-sm" style="flex:1" onclick="closeSSModal()">Cancel</button>
     </div>
@@ -706,7 +710,7 @@
 const MASTERLIST_URL  = 'data/masterlist.json';
 const SESSION_KEY     = 'inventur_v1';
 const WH_FILTER_KEY   = 'inventur_wh_filter';
-const BUILD           = 87;
+const BUILD           = 88;
 
 let whFilter = null; // null = all visible; Set<sub> = filtered
 

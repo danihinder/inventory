@@ -138,6 +138,7 @@ Gespeichert in `localStorage` Key `inventur_expert2` (seit Build 87). Neuer Key-
 Zweck: Schummeln beim Zählen etwas umständlicher machen, kein echter Schutz. Search und Warehouses zeigen QOH bewusst immer.
 
 Expert-only Elemente:
+- Scanner: schwarze Technik-Anzeige (`#scan-debug`: Engine, Kamera, gelesene Codes, Taschenlampe) – seit Build 88
 - Qty-Modal: "MIN laut System" + "QOH laut System" (im Normalmodus versteckt, damit Techniker nicht einfach den Sollbestand einträgt)
 - Qty-Modal Normal: 1-spaltig (nur "Bisher gezählt"); Expert: 3-spaltig
 - Fortschrittsbalken-Text: nur Expert zeigt "X von Y Stk. korrekt im Lager"
