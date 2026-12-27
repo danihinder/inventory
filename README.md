@@ -76,7 +76,13 @@ Afterwards, tap **Start New Inventory** to begin a new count. This deletes the c
 
 ### Part Search
 
-Look up an item by number or barcode scan.
+Results appear while you type and narrow down with every character:
+
+- **Number:** any part of the item number, e.g. `10701`
+- **Text:** any part of the description, e.g. `valve`
+- **Combined:** all words must match, e.g. `valve 1070`
+
+Tap a result to see the details, or scan a barcode.
 Shows which warehouses carry the part and their current stock levels.
 
 ### Warehouse Overview

@@ -432,9 +432,10 @@
       Where is which quantity? QOH = Stock on hand · MIN = Reorder quantity
     </p>
     <div class="search-row">
-      <input type="text" id="srch-inp" placeholder="Part number …" inputmode="numeric"
-             onkeyup="if(event.key==='Enter')doSearch()">
-      <button onclick="doSearch()">🔍</button>
+      <input type="text" id="srch-inp" placeholder="Number or text, e.g. valve 1070"
+             autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
+             oninput="onSearchInput()" onkeydown="if(event.key==='Enter')this.blur()" style="min-width:0">
+      <button onclick="clearSearch()" aria-label="Clear">✕</button>
     </div>
     <button class="btn btn-outline btn-sm" style="margin-bottom:6px" onclick="startSearchScan()">📷 Scan Barcode</button>
     <div style="text-align:right;margin-bottom:12px">
@@ -659,7 +660,7 @@
 const MASTERLIST_URL  = 'data/masterlist.json';
 const SESSION_KEY     = 'inventur_v1';
 const WH_FILTER_KEY   = 'inventur_wh_filter';
-const BUILD           = 80;
+const BUILD           = 81;
 
 let whFilter = null; // null = all visible; Set<sub> = filtered
 
@@ -1357,6 +1358,7 @@ function showLager() {
 
 function goToSearch(item) {
   document.getElementById('srch-inp').value = item;
+  _searchSel = null;
   showPage('suche');
   doSearch();
 }
@@ -1679,42 +1681,61 @@ function closeQtyModal(reopen = false) {
 }
 
 // ── PART SEARCH ──────────────────────────────────────────────────────────────
-function doSearch() {
-  const q   = normItem(document.getElementById('srch-inp').value);
-  const div = document.getElementById('srch-result');
-  if (!q) return;
+const SEARCH_MAX = 50;    // so viele Treffer anzeigen, Rest durch Weitertippen eingrenzen
+let _searchSel   = null;  // aus der Trefferliste angetippter Artikel
+let _searchIndex = null;  // [{item, num, text}] zu _searchIndex.src
 
-  if (!S.ml?.i) {
-    div.innerHTML = '<p style="color:var(--red)">Masterlist not loaded.</p>';
-    return;
+const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+// Jedes Wort muss in Artikelnummer ODER Bezeichnung vorkommen (UND-verknüpft).
+// Beste zuerst: Nummer exakt, Nummer beginnt so, Wortanfang in der Bezeichnung, irgendwo.
+function findParts(query) {
+  if (_searchIndex?.src !== S.ml.i) {
+    _searchIndex = Object.entries(S.ml.i).map(([item, e]) => ({ item, num: item.toUpperCase(), text: String(e.n || '').toUpperCase() }));
+    _searchIndex.src = S.ml.i;
   }
-
-  const entry = S.ml.i[q];
-  if (!entry) {
-    div.innerHTML = `<p style="color:var(--muted)">No entry found for <strong>${q}</strong>.</p>`;
-    return;
+  const words = query.toUpperCase().split(/\s+/).filter(Boolean).map(w => ({
+    w,
+    // Etiketten/Listen führen Nummern teils mit Nullen: 0001201208 = 1201208
+    bare: /^00\d{2,}$/.test(w) ? normItem(w) : null,
+  }));
+  const hits = [];
+  for (const p of _searchIndex) {
+    let score = 0;
+    const all = words.every(({ w, bare }) => {
+      const n = bare && p.num.startsWith(bare) ? 0 : p.num.indexOf(w);
+      const x = p.text.indexOf(w);
+      if (n < 0 && x < 0) return false;
+      if (p.num === (bare || w)) score += 8;
+      else if (n === 0) score += 4;
+      else if (x === 0 || (x > 0 && /[^A-Z0-9]/.test(p.text[x - 1]))) score += 2;
+      return true;
+    });
+    if (all) hits.push({ item: p.item, score, exact: words.length === 1 && score === 8 });
   }
+  return hits.sort((a, b) => b.score - a.score || a.item.localeCompare(b.item, undefined, { numeric: true }));
+}
 
-  const wmap = S.ml._w || {};
-  const rows = Object.entries(entry.l || {})
+function partDetailHtml(item) {
+  const entry = S.ml.i[item];
+  const wmap  = S.ml._w || {};
+  const rows  = Object.entries(entry.l || {})
     .filter(([sub]) => isWhVisible(sub))
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([sub, loc]) => {
       const full  = wmap[sub] || sub;
       const short = full.replace(/\d{4,5}\s+/, '').replace(/\s*CSP\S+.*$/, '').trim();
-      const cls   = ageClass(q, sub);
-      return `<tr class="${cls} row-link" onclick="goToLager('${sub}')">
+      return `<tr class="${ageClass(item, sub)} row-link" onclick="goToLager('${sub}')">
         <td><strong>${sub}</strong></td>
-        <td>${short}</td>
+        <td>${escHtml(short)}</td>
         <td style="text-align:center;font-weight:700">${loc.qoh}</td>
         <td style="text-align:center">${loc.min}</td>
       </tr>`;
     }).join('');
-
-  div.innerHTML = `
+  return `
     <div style="margin-bottom:12px">
-      <strong style="font-size:16px">${q}</strong><br>
-      <span style="color:var(--muted);font-size:13px">${entry.n}</span>
+      <strong style="font-size:16px">${escHtml(item)}</strong><br>
+      <span style="color:var(--muted);font-size:13px">${escHtml(entry.n)}</span>
     </div>
     <table class="rtable">
       <thead><tr>
@@ -1724,6 +1745,79 @@ function doSearch() {
       </tr></thead>
       <tbody>${rows}</tbody>
     </table>`;
+}
+
+function partListHtml(hits) {
+  const rows = hits.slice(0, SEARCH_MAX).map(({ item }) => {
+    const e   = S.ml.i[item];
+    const qoh = Object.entries(e.l || {}).reduce((s, [sub, loc]) => s + (isWhVisible(sub) ? loc.qoh : 0), 0);
+    return `<tr class="row-link" data-item="${escHtml(item)}" onclick="selectPart(this.dataset.item)">
+      <td><strong>${escHtml(item)}</strong></td>
+      <td style="font-size:12px">${escHtml(e.n)}</td>
+      <td style="text-align:center;font-weight:700">${qoh}</td>
+    </tr>`;
+  }).join('');
+  const more = hits.length - SEARCH_MAX;
+  return `
+    <table class="rtable">
+      <thead><tr><th>Number</th><th>Description</th><th style="text-align:center">QOH</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    ${more > 0 ? `<p style="color:var(--muted);font-size:13px;margin-top:10px">… and ${more} more – keep typing to narrow down.</p>` : ''}`;
+}
+
+// Läuft bei jedem Tastendruck
+function doSearch() {
+  const q   = document.getElementById('srch-inp').value.trim();
+  const div = document.getElementById('srch-result');
+  if (q.length < 2) {
+    div.innerHTML = q ? '<p style="color:var(--muted);font-size:13px">Type at least 2 characters.</p>' : '';
+    return;
+  }
+  if (!S.ml?.i) {
+    div.innerHTML = '<p style="color:var(--red)">Masterlist not loaded.</p>';
+    return;
+  }
+
+  const hits  = findParts(q);
+  if (!hits.length) {
+    div.innerHTML = `<p style="color:var(--muted)">No part found for <strong>${escHtml(q)}</strong>.</p>`;
+    return;
+  }
+  const count = `<p style="color:var(--muted);font-size:13px;margin-bottom:6px">${hits.length} parts found</p>`;
+
+  if (_searchSel && S.ml.i[_searchSel]) {
+    const back = hits.length > 1
+      ? `<span class="back-link" onclick="selectPart(null)">← all ${hits.length} results</span>` : '';
+    div.innerHTML = back + partDetailHtml(_searchSel);
+  } else if (hits.length === 1) {
+    div.innerHTML = partDetailHtml(hits[0].item);
+  } else if (hits[0].exact) {
+    // Vollständige Nummer: Lagerorte zeigen, weitere Treffer darunter
+    div.innerHTML = partDetailHtml(hits[0].item)
+      + '<h3 style="font-size:14px;margin:20px 0 6px">Other matches</h3>' + partListHtml(hits.slice(1));
+  } else {
+    div.innerHTML = count + partListHtml(hits);
+  }
+}
+
+function onSearchInput() {
+  _searchSel = null;
+  doSearch();
+}
+
+function selectPart(item) {
+  _searchSel = item;
+  document.activeElement?.blur(); // Tastatur schliessen
+  doSearch();
+  window.scrollTo(0, 0);
+}
+
+function clearSearch() {
+  const inp = document.getElementById('srch-inp');
+  inp.value = '';
+  onSearchInput();
+  inp.focus();
 }
 
 async function startSearchScan() {
@@ -1752,6 +1846,7 @@ async function startSearchScan() {
           playBeep();
           if (soundOn && navigator.vibrate) navigator.vibrate(60);
           document.getElementById('srch-inp').value = code;
+          _searchSel = null;
           doSearch();
         },
         isInventoryCode,

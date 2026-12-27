@@ -162,6 +162,15 @@ an den verschickten Inventuren erkennbar: Beim Export zeigt und kopiert die App 
 
 ---
 
+## Teilesuche (Build 81)
+
+Live-Suche bei jedem Tastendruck (`findParts`): jedes Wort muss in Nummer oder Bezeichnung vorkommen (UND).
+Sortierung: Nummer exakt, Nummernanfang, Wortanfang, irgendwo. Maximal 50 Treffer werden angezeigt. Bei
+einem einzigen Treffer oder vollständiger Nummer erscheinen direkt die Lagerorte. Bezeichnungen enthalten
+Zeichen wie `<R>` → immer mit `escHtml` ausgeben.
+
+---
+
 ## Merge-Funktion (QR-Code)
 
 Person A zeigt QR-Code (`showExportQR`), Person B scannt ihn (`startQRImport`).
