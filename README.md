@@ -28,25 +28,25 @@ Open the [app link](https://danihinder.github.io/inventory/) on your phone, then
 3. Confirm with **Installieren**
 
 <p>
-<img src="docs/img/install-android-chrome-1.png" width="23%" alt="Chrome menu with the install entry highlighted">
-<img src="docs/img/install-android-chrome-2.png" width="23%" alt="Choice between install and shortcut">
-<img src="docs/img/install-android-chrome-3.png" width="23%" alt="Confirm the installation">
-<img src="docs/img/icon-android.png" width="16%" alt="App icon on the Android home screen">
+<img src="https://danihinder.github.io/inventory/docs/img/install-android-chrome-1.png" width="23%" alt="Chrome menu with the install entry highlighted">
+<img src="https://danihinder.github.io/inventory/docs/img/install-android-chrome-2.png" width="23%" alt="Choice between install and shortcut">
+<img src="https://danihinder.github.io/inventory/docs/img/install-android-chrome-3.png" width="23%" alt="Confirm the installation">
+<img src="https://danihinder.github.io/inventory/docs/img/icon-android.png" width="16%" alt="App icon on the Android home screen">
 </p>
 
 ### Android – Firefox
 
 Open the **⋮** menu and tap **App zum Startbildschirm hinzufügen** (Add app to home screen).
 
-<img src="docs/img/install-android-firefox.png" width="23%" alt="Firefox menu with the home screen entry highlighted">
+<img src="https://danihinder.github.io/inventory/docs/img/install-android-firefox.png" width="23%" alt="Firefox menu with the home screen entry highlighted">
 
 ### iPhone
 
 Open the **Share** menu of the browser and tap **Add to Home Screen**.
 
 <p>
-<img src="docs/img/install-ios.png" width="23%" alt="iPhone share menu with Add to Home Screen highlighted">
-<img src="docs/img/icon-ios.png" width="16%" alt="App icon on the iPhone home screen">
+<img src="https://danihinder.github.io/inventory/docs/img/install-ios.png" width="23%" alt="iPhone share menu with Add to Home Screen highlighted">
+<img src="https://danihinder.github.io/inventory/docs/img/icon-ios.png" width="16%" alt="App icon on the iPhone home screen">
 </p>
 
 ---
@@ -68,9 +68,9 @@ Tap a result to see which warehouses have the part. **QOH** is the stock on hand
 **Favorites:** Tap the ★ next to a part, it turns yellow. Your favorites are listed whenever the search field is empty. **★ only** searches only within your favorites.
 
 <p>
-<img src="docs/img/search.png" width="30%" alt="Search results for filter 107005">
-<img src="docs/img/part.png" width="30%" alt="Stock of one part in all warehouses">
-<img src="docs/img/search-favorites.png" width="30%" alt="Search within favorites only">
+<img src="https://danihinder.github.io/inventory/docs/img/search.png" width="30%" alt="Search results for filter 107005">
+<img src="https://danihinder.github.io/inventory/docs/img/part.png" width="30%" alt="Stock of one part in all warehouses">
+<img src="https://danihinder.github.io/inventory/docs/img/search-favorites.png" width="30%" alt="Search within favorites only">
 </p>
 
 **⚙ Filter warehouses** hides warehouses you are not interested in.
@@ -78,8 +78,8 @@ Tap a result to see which warehouses have the part. **QOH** is the stock on hand
 **ℹ️** explains the text colors: the paler the text, the longer the part has been in stock. It also shows the date of the stock data.
 
 <p>
-<img src="docs/img/filter.png" width="30%" alt="Select the warehouses to show">
-<img src="docs/img/colors.png" width="30%" alt="Colors by storage duration and date of the data">
+<img src="https://danihinder.github.io/inventory/docs/img/filter.png" width="30%" alt="Select the warehouses to show">
+<img src="https://danihinder.github.io/inventory/docs/img/colors.png" width="30%" alt="Colors by storage duration and date of the data">
 </p>
 
 ---
@@ -88,7 +88,7 @@ Tap a result to see which warehouses have the part. **QOH** is the stock on hand
 
 Select a warehouse to see all its parts. Tap a part to see where else it is in stock.
 
-<img src="docs/img/warehouse.png" width="30%" alt="Parts list of one warehouse">
+<img src="https://danihinder.github.io/inventory/docs/img/warehouse.png" width="30%" alt="Parts list of one warehouse">
 
 ---
 
@@ -107,7 +107,7 @@ Keep the warehouse code in the file name, e.g. `Inventory CHU.8678 Edubook.xlsx`
 
 Select the warehouse and tap **Start Without List**. The app creates the list from the latest stock data. A red warning appears if that data is more than 14 days old.
 
-<img src="docs/img/start.png" width="30%" alt="Start a planned or spontaneous inventory">
+<img src="https://danihinder.github.io/inventory/docs/img/start.png" width="30%" alt="Start a planned or spontaneous inventory">
 
 ### 2. Count
 
@@ -116,9 +116,9 @@ Select the warehouse and tap **Start Without List**. The app creates the list fr
 3. Enter the quantity and tap **Add**. The scanner is ready for the next part right away
 
 <p>
-<img src="docs/img/camera-ios.png" width="30%" alt="Allow camera access on the iPhone">
-<img src="docs/img/quantity.png" width="30%" alt="Enter the quantity">
-<img src="docs/img/scan-photo.jpg" width="30%" alt="Red message: part already added">
+<img src="https://danihinder.github.io/inventory/docs/img/camera-ios.png" width="30%" alt="Allow camera access on the iPhone">
+<img src="https://danihinder.github.io/inventory/docs/img/quantity.png" width="30%" alt="Enter the quantity">
+<img src="https://danihinder.github.io/inventory/docs/img/scan-photo.jpg" width="30%" alt="Red message: part already added">
 </p>
 
 - **Red "already added" message:** the label you just counted is still in view. Move it away and scan the next part.
@@ -127,7 +127,7 @@ Select the warehouse and tap **Start Without List**. The app creates the list fr
 - **Too dark or blurry?** Use 🔦 for the flashlight and 📷 to switch the camera, if your phone supports it.
 - **Wrong quantity?** Correct it in the **Counted Items** list. Set it to 0 to remove the part.
 
-<img src="docs/img/counting.png" width="30%" alt="List of counted items">
+<img src="https://danihinder.github.io/inventory/docs/img/counting.png" width="30%" alt="List of counted items">
 
 ### 3. Count together (optional)
 
@@ -139,8 +139,8 @@ Each person starts the same inventory on their own phone. To combine the counts:
 Person B now has the total of both counts and sends the result.
 
 <p>
-<img src="docs/img/merge.png" width="30%" alt="Merge screen">
-<img src="docs/img/merge-qr.png" width="30%" alt="QR code with the own count">
+<img src="https://danihinder.github.io/inventory/docs/img/merge.png" width="30%" alt="Merge screen">
+<img src="https://danihinder.github.io/inventory/docs/img/merge-qr.png" width="30%" alt="QR code with the own count">
 </p>
 
 You can keep counting and merge again later: only the difference is added, nothing is counted twice. Do not tap **Start New Inventory** in between, the app would treat it as a new count.
@@ -164,15 +164,15 @@ Tap **Send Filled XLSX**.
 3. Check the subject (it is shown below the button) and send the email
 
 <p>
-<img src="docs/img/send.png" width="30%" alt="Send button with recipients and subject">
-<img src="docs/img/send-android.png" width="30%" alt="Android: steps to send the email">
+<img src="https://danihinder.github.io/inventory/docs/img/send.png" width="30%" alt="Send button with recipients and subject">
+<img src="https://danihinder.github.io/inventory/docs/img/send-android.png" width="30%" alt="Android: steps to send the email">
 </p>
 
 ### 5. Start the next one
 
 **Start New Inventory** deletes the current count from your phone. Send the result first.
 
-<img src="docs/img/new-inventory.png" width="30%" alt="Confirm deleting the current inventory">
+<img src="https://danihinder.github.io/inventory/docs/img/new-inventory.png" width="30%" alt="Confirm deleting the current inventory">
 
 ---
 
