@@ -1,5 +1,9 @@
 # CLAUDE.md – Inventur Scanner PWA
 
+> **Zuständigkeit:** Seit 29.12.2026 wird diese App aus dem Projekt der Musketiere heraus betreut und weiterentwickelt
+> (`/mnt/c/sync/TSM`, Regeln und Zusammenhänge in `TSM/CLAUDE.md`). Hier stehen nur noch die technischen Angaben zur
+> App selbst. Wer hier etwas ändern soll, arbeitet von dort aus.
+
 ## Projektübersicht
 
 Mobile PWA für Lagerinventuren bei Canon Schweiz AG.
@@ -23,8 +27,6 @@ Bewusste Entscheidung: kein Node.js, kein npm, kein Framework — direkt im Brow
 | `sw.js` | Service Worker, Cache-Name = `inventur-v<Build>` |
 | `data/masterlist.json` | Stammdaten: Artikelname + QOH/MIN je Lager |
 | `README.md` + `docs/img/` | Bebilderte Anleitung (englisch) für die Kollegen. Originale in `Anleitung/` (gitignored, nicht veröffentlichen); Namen von Kollegen in den Bildern unkenntlich machen. Bilder im README nur mit absoluter `https://danihinder.github.io/inventory/docs/img/…`-Adresse einbinden: relative Pfade leitet GitHub auf das im Firmennetz gesperrte `raw.githubusercontent.com` um |
-| `generate_masterlist.py` | Konvertiert Inventarliste(n) → masterlist.json + auto git push (Pipeline s.u.) |
-| `inventar_mail_watch.py` | Windows/Outlook: speichert wöchentliche Inventarliste aus Mail-Anhang, ruft danach `generate_masterlist.py` auf (gesamte Pipeline in einem Prozess) |
 
 ---
 
@@ -70,7 +72,7 @@ Persistenz: `localStorage` Key `inventur_v1` (JSON), wird bei jedem `saveSession
 (TOTAL STOCK VALUE) — beide optional, `index.html` fällt bei Fehlen sauber auf
 neutrale Darstellung zurück (`ageClass` → `''`, Preis → `—`).
 
-Wird erzeugt von `generate_masterlist.py`, siehe „Masterlist-Pipeline" unten.
+Wird erzeugt von `TSM/stock_list.py`, siehe „Masterlist-Pipeline" unten.
 SW-Strategie: **Network-first** (immer aktuellste Daten, Fallback Cache).
 
 ---
@@ -245,96 +247,18 @@ Artikel gilt als "vollständig" wenn deficit = 0.
 3. `git commit` + `git push` → GitHub Pages aktualisiert automatisch (ca. 1 Min)
 4. Clients kriegen das Update binnen ~10 Sek nach dem nächsten Page-Reload,
    dank `reg.update()`. Falls jemand hängt: ⟳-Button im Header (Expert-Mode).
-5. Masterlist-Update (separat): `python generate_masterlist.py` → commitet + pusht automatisch
+5. Die Masterlist aktualisiert d'Artagnan (siehe „Masterlist-Pipeline“)
 
 ---
 
-## Masterlist-Pipeline (seit 2026-08-04)
+## Masterlist-Pipeline (seit 2026-12-29 in den Musketieren)
 
-Zwei Quellen, automatisch verkettet mit Fallback + Alarm:
+`data/masterlist.json` schreibt `TSM/stock_list.py`, gestartet von d'Artagnan auf dem PC, bei dem in Athos →
+Einstellungen → Druckerdaten im Team die **Lagerbestände** auf „Senden“ stehen. Beschreibung: `TSM/CLAUDE.md`,
+Abschnitt „Lagerbestände und Inventur-App“. Der Commit kommt über die GitHub-API, nicht aus diesem Ordner:
+vor jeder Änderung hier `git pull`, die Datei nie von Hand ändern.
 
-1. **Primärquelle: wöchentliche Inventarliste** (`PART_MGMT/weekly_inventorylist/*.xlsx`) —
-   kommt per Mail von `giovanni.fiore@canon.ch` bzw. `ch-sphd@canon.ch`, wird von
-   `inventar_mail_watch.py` (Outlook-COM, Windows-seitig) automatisch als
-   xlsx-Anhang dort gespeichert. Betreff/Dateiname variieren stark und
-   unvorhersehbar ("Inventory 28072026", "Inventurliste 21.07.2026", ...) —
-   `generate_masterlist.py` sucht sich selbst die *neueste Datei per Datum im
-   Dateinamen* (`parse_snapshot_date`, mehrere Formate) und liest Spalten *per
-   Name* (nicht per fixem Index), weil dieses Format nicht von uns kontrolliert
-   wird und schon mehrfach leicht variiert hat (Spaltenreihenfolge, fehlende
-   Spalten). Diese Quelle hat **keine Preisspalte** (bewusst kein Problem, siehe
-   masterlist.json-Format oben) und keine feste Spaltenanzahl.
-2. **Fallback: alte Quelle** `Inventory value by item number, planned status,
-   and age.xlsx` — liegt seit 2026-08-04 im **selben Ordner**
-   (`PART_MGMT/weekly_inventorylist/`, nicht mehr `PART_MGMT/input/`), fester Dateiname
-   und festes Spaltenlayout (`COL_*`-Konstanten), ein einzelner
-   Datenlieferant, inkl. Preis. `find_latest_weekly_file` erkennt sie am
-   festen Namen und wertet sie nie als wöchentlichen Snapshot.
-
-**Wann greift der Fallback:** Nur wenn 1) die wöchentliche Liste fehlt oder
-ihr Spaltenlayout nicht mehr zu den Pflichtspalten (`WEEKLY_REQUIRED_COLS`)
-passt, UND 2) die Fallback-Datei (per Datei-Änderungsdatum) **neuer** ist als
-der `_stand` der bereits vorhandenen `masterlist.json`
-(`read_existing_stand`). Ist die Fallback-Datei nicht neuer (z.B. eine alte,
-liegengebliebene Kopie) — **passiert nichts**: `masterlist.json` bleibt
-byte-identisch unverändert, kein Commit, kein Push, kein Rückschritt zu
-älteren Daten. Genauso wenn gar keine Fallback-Datei existiert.
-
-**Plausibilitätsprüfung:** Sinkt Lager-, Artikel- oder Positionszahl, Bestand oder
-MIN-Summe um mehr als 25 % (`MAX_DROP`) gegenüber der bestehenden `masterlist.json`,
-gilt die Liste als fehlerhaft → Alarm + Fallback-Logik wie oben (der Fallback wird
-gleich geprüft). Stimmt der Rückgang: einmalig `--accept-drop`.
-
-**Commits nur bei echter Änderung:** `_generated` allein löst keinen Commit mehr aus
-(`same_content`). Ein fehlgeschlagener Push wird beim nächsten Lauf nachgeholt.
-
-**Alarm bei veralteter Liste:** Ist `_stand` älter als 14 Tage (`STALE_DAYS`), entsteht
-`_masterlist_veraltet.txt` im selben Ordner (`check_stale`) und verschwindet, sobald wieder eine aktuelle
-Liste da ist. Neue Alarm-Dateien öffnen sich unter Windows einmal im Editor (`show_file`). Die App warnt
-ab demselben Alter rot bei der spontanen Inventur.
-
-**Alarm-Mechanismus:** In jedem dieser Fehlerfälle schreibt
-`generate_masterlist.py` eine `PART_MGMT/weekly_inventorylist/_masterlist_alarm.txt` mit
-Zeitstempel, genauer Fehlermeldung und was daraufhin passiert ist (Fallback
-genutzt / Fallback zu alt / kein Fallback). Die Alarm-Datei bleibt bestehen
-bis die wöchentliche Quelle wieder erfolgreich gelesen wird (dann automatisch
-gelöscht). Wird der Fallback tatsächlich verwendet, landet zusätzlich ein
-Hinweis in der Commit-Message ("... (Fallback: alte Quelle wg.
-Format-Problem)").
-
-**`inventar_mail_watch.py`** (Windows, `pywin32`, Outlook muss laufen):
-sucht neue Mails der beiden Absender, speichert nur `.xlsx`-Anhänge deren
-Dateiname mit `Invent` beginnt (deckt Inventory/Inventar-/Inventurliste ab,
-filtert sonstige Anhänge wie Preislisten als Rauschen raus; der mitgeschickte
-`.pdf`-Anhang wird ohnehin ignoriert) unter Originalname in
-`PART_MGMT/weekly_inventorylist/`. Dedup über Outlook-`EntryID` in
-`_inventar_mail_watch.json`. Ruft danach **selbst** `generate_masterlist.py`
-im selben Ordner auf (Konvertierung + Push) — bei jedem Poll, nicht nur wenn
-neue Mail gefunden wurde, damit auch manuell abgelegte Dateien erfasst
-werden; das ist billig, weil `generate_masterlist.py` nur pusht wenn sich
-`masterlist.json` tatsächlich geändert hat. Start: `inventar_mail_watch.bat`
-(eigener `.venv` via `_venv.bat`/`requirements.txt`, analog zu
-`TSM/printer_errors_watch.bat`) — idealerweise per Verknüpfung in
-`shell:startup`, dann läuft es automatisch mit jedem Login mit.
-
-Damit läuft die **gesamte Pipeline in einem einzigen Windows-Prozess**, in
-genau dem Ordner (`/mnt/c/sync/moebius/inventur-pwa/`), den auch Claude Code
-normalerweise bearbeitet — kein separater Watcher, keine zweite Git-Clone.
-
-## Frühere Architektur (bis 2026-08-04, retired)
-
-Bis 2026-08-04 lief die Konvertierung als **separater WSL/systemd-Dienst**
-(`masterlist-watch`, via `~/masterlist_watch.sh` mit `--watch`), der aus
-einer **eigenen WSL-nativen Git-Clone** unter `/home/dani/inventory/` (nicht
-`/mnt/c/sync/moebius/inventur-pwa/`) lief. Das führte wiederholt zu
-Verwirrung, weil Änderungen am Skript erst nach `git pull` in dieser zweiten
-Clone + Service-Neustart wirksam wurden. Mit `inventar_mail_watch.py`, das
-seither die Konvertierung selbst anstösst (s.o.), wurde dieser Dienst
-überflüssig und deaktiviert. Falls hier künftig doch wieder ein WSL-seitiger
-Watcher gebraucht wird (z.B. als unabhängiger Fallback falls der
-Windows-Prozess mal nicht läuft): `generate_masterlist.py --watch` existiert
-unverändert und funktioniert weiterhin eigenständig, sollte dann aber direkt
-aus `/mnt/c/sync/moebius/inventur-pwa/` laufen statt aus einer zweiten Clone.
+Die Vorgänger `generate_masterlist.py` und `inventar_mail_watch.py` stehen nur noch in der Git-Geschichte.
 
 ---
 
@@ -342,7 +266,7 @@ aus `/mnt/c/sync/moebius/inventur-pwa/` laufen statt aus einer zweiten Clone.
 
 Dieser Rechner filtert GitHub über einen **Cisco-Umbrella-DNS-Filter** (siehe `/sync/CLAUDE.md` → „Environment: Network"). Relevanz für dieses Projekt:
 
-- **Publish-Weg unbetroffen:** `generate_masterlist.py` und `git push` laufen über **SSH zu `github.com`** (echte IP, kein TLS-Cert-Trust) → funktioniert klaglos.
+- **Publish-Weg unbetroffen:** Die Masterlist geht über `api.github.com`, `git push` der App über **SSH zu `github.com`**, beides ist frei.
 - **Daten-Laden meist OK, selten flaky:** Die PWA zieht `data/masterlist.json` von ihrer eigenen Origin `danihinder.github.io`. **`*.github.io` ist NICHT hart blockiert** (löst auf echte Pages-IP `185.199.x.x` auf, Fetch getestet HTTP 200). Nur wenn die PWA **im Browser auf diesem Rechner** getestet wird, können vereinzelt **transiente DNS-Aussetzer** (`getaddrinfo failed`) das Laden kurz stören — kein Dauerblock, meist beim Reload weg. Endnutzer auf anderen Netzen (Handy etc.) sind ohnehin nicht betroffen.
 - **Hart blockiert ist nur `raw.githubusercontent.com`** (`146.112.x.x` → `CERTIFICATE_VERIFY_FAILED`) — nutzt dieses Projekt nicht.
 
